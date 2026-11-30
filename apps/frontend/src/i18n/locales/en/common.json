@@ -1,5 +1,12 @@
 {
   "tooling": {
+    "back": "Back to catalog",
+    "imagesSelected": "images selected",
+    "previousImage": "Previous image",
+    "nextImage": "Next image",
+    "uploadImages": "Save images",
+    "registeredRetry": "The fixture is registered. Retry the image upload without creating another fixture.",
+    "imageRetryError": "Images could not be saved. Retry the upload or return to details.",
     "title": "Tooling Manager",
     "subtitle": "Fixture & revision management",
     "total": "Total fixtures",
@@ -50,7 +57,7 @@
     "noApplications": "No applications",
     "noPn": "All part numbers",
     "createSuccess": "Fixture registered.",
-    "imageError": "Fixture registered, but image upload failed. Keep the images and retry from the gallery in a later update.",
+    "imageError": "Fixture registered. Add images from its details.",
     "selectFiles": "Select files",
     "selectFolder": "Select folder",
     "remove": "Remove",

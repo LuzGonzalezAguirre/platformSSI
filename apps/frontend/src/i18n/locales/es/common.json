@@ -1,5 +1,12 @@
 {
   "tooling": {
+    "back": "Volver al catálogo",
+    "imagesSelected": "imágenes seleccionadas",
+    "previousImage": "Imagen anterior",
+    "nextImage": "Imagen siguiente",
+    "uploadImages": "Guardar imágenes",
+    "registeredRetry": "La fixtura ya está registrada. Puedes volver a intentar la carga de imágenes sin crear otra fixtura.",
+    "imageRetryError": "No se pudieron guardar las imágenes. Reintenta la carga o vuelve al detalle.",
     "title": "Tooling Manager",
     "subtitle": "Gestión de fixturas y revisiones",
     "total": "Total de fixturas",
@@ -50,7 +57,7 @@
     "noApplications": "Sin aplicaciones",
     "noPn": "Todos los números de parte",
     "createSuccess": "Fixtura registrada.",
-    "imageError": "La fixtura se registró, pero falló la carga de imágenes. Conserva las imágenes para reintentar desde la galería en una actualización posterior.",
+    "imageError": "La fixtura se registró. Puedes agregar las imágenes desde su detalle.",
     "selectFiles": "Seleccionar archivos",
     "selectFolder": "Seleccionar carpeta",
     "remove": "Quitar",

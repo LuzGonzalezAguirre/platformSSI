@@ -35,6 +35,7 @@ class ImageSerializer(serializers.ModelSerializer):
 
 class FixtureSerializer(serializers.ModelSerializer):
     applications = ApplicationSerializer(many=True, read_only=True)
+    images = ImageSerializer(many=True, read_only=True)
     current_revision = serializers.SerializerMethodField()
     created_by_name = serializers.StringRelatedField(source="created_by")
 
@@ -46,16 +47,15 @@ class FixtureSerializer(serializers.ModelSerializer):
     class Meta:
         model = Fixture
         fields = ("id", "code", "name", "description", "is_active", "created_at", "updated_at",
-                  "created_by", "created_by_name", "applications", "current_revision")
+                  "created_by", "created_by_name", "applications", "current_revision", "images")
         read_only_fields = fields
 
 
 class FixtureDetailSerializer(FixtureSerializer):
     revisions = RevisionSerializer(many=True, read_only=True)
-    images = ImageSerializer(many=True, read_only=True)
 
     class Meta(FixtureSerializer.Meta):
-        fields = FixtureSerializer.Meta.fields + ("revisions", "images")
+        fields = FixtureSerializer.Meta.fields + ("revisions",)
         read_only_fields = fields
 
 
