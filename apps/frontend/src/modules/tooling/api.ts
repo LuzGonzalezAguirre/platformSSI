@@ -28,7 +28,12 @@ export interface FixtureDetail extends Fixture {revisions: Revision[]}
 export interface Page<T> {count: number; next: string | null; previous: string | null; results: T[]}
 export interface Summary {total: number; active: number; inactive: number}
 export interface Upload {file: File; path: string}
+export interface ActivityEvent {id:number; action:string; actor_name:string; details:Record<string,unknown>; created_at:string}
 export const toolingApi = {
+  update: (id:number, data:{name:string;description:string;applications:ApplicationInput[]}) => apiClient.put(`${base}/fixtures/${id}/edit/`,data).then(r=>r.data),
+  activation: (id:number,is_active:boolean) => apiClient.post(`${base}/fixtures/${id}/activation/`,{is_active}).then(r=>r.data),
+  removeImage: (id:number,image:number) => apiClient.post(`${base}/fixtures/${id}/images/${image}/remove/`,{}).then(r=>r.data),
+  activity: (id:number,page:number) => apiClient.get<Page<ActivityEvent>>(`${base}/fixtures/${id}/activity/`,{params:{page}}).then(r=>r.data),
   list: (params: Record<string, string | number>) => apiClient.get<Page<Fixture>>(`${base}/fixtures/`, {params}).then(r=>r.data),
   summary: () => apiClient.get<Summary>(`${base}/summary/`).then(r=>r.data),
   units: () => apiClient.get<{data: BU[]}>(`${base}/catalog/business-units/`).then(r=>r.data.data),

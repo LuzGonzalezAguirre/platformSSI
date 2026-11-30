@@ -1,10 +1,10 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Box, Plus, Search, ChevronRight, ChevronLeft, ArrowLeft, X, Download, FolderOpen, ImagePlus, ChevronDown, Images, GitBranch } from "lucide-react";
+import { Box, Plus, Search, ChevronRight, ChevronLeft, ArrowLeft, X, Download, FolderOpen, ImagePlus, ChevronDown, Images, GitBranch, Pencil, Power, History, Maximize2, Trash2 } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
 import { toolingApi } from "./api";
-import type { BU, PN, Fixture, FixtureDetail, Summary, ApplicationInput, Upload } from "./api";
+import type { BU, PN, Fixture, FixtureDetail, Summary, ApplicationInput, Upload, ActivityEvent, RefImage } from "./api";
 import "./tooling.css";
 
 const blank = ():ApplicationInput => ({bu_id:null,all_clients:false,pn_ids:[],station:"",equipment_code:""});
@@ -28,9 +28,9 @@ function ApplicationFields({value,units,change,remove}:{value:ApplicationInput;u
   </div>;
 }
 
-function PageFrame({title,close,children}:{title:string;close:()=>void;children:React.ReactNode}) {
+function PageFrame({title,close,children,backLabel}:{title:string;close:()=>void;children:React.ReactNode;backLabel?:string}) {
   const {t}=useTranslation();
-  return <div className="tl-page"><header className="tl-row tl-wrap"><div><button type="button" onClick={close}><ArrowLeft size={16}/>{t("tooling.back")}</button><h1 className="tl-page-heading">{title}</h1></div></header><section className="tl-card tl-full-page">{children}</section></div>;
+  return <div className="tl-page"><header className="tl-row tl-wrap"><div><button type="button" onClick={close}><ArrowLeft size={16}/>{backLabel||t("tooling.back")}</button><h1 className="tl-page-heading">{title}</h1></div></header><section className="tl-card tl-full-page">{children}</section></div>;
 }
 
 function LocalImage({file}:{file:File}) {
@@ -68,10 +68,10 @@ function CreateForm({units,close,done}:{units:BU[];close:()=>void;done:(id:numbe
   </form></PageFrame>;
 }
 
-function GalleryImage({fixture,image,name,caption=true}:{fixture:number;image:number;name:string;caption?:boolean}) {
+function GalleryImage({fixture,image,name,caption=true,onExpand}:{fixture:number;image:number;name:string;caption?:boolean;onExpand?:()=>void}) {
   const [src,setSrc]=useState("");const [failed,setFailed]=useState(false);const {t}=useTranslation();
   useEffect(()=>{let live=true;let url="";toolingApi.image(fixture,image).then(blob=>{if(live){url=URL.createObjectURL(blob);setSrc(url);}}).catch(()=>{if(live)setFailed(true);});return()=>{live=false;if(url)URL.revokeObjectURL(url);};},[fixture,image]);
-  return <figure>{src?<img src={src} alt={name}/>:<small>{failed?t("tooling.error"):t("tooling.loading")}</small>}{caption&&<figcaption>{name}</figcaption>}</figure>;
+  return <figure>{src?(onExpand?<button type="button" className="tl-image-expand" aria-label={t("tooling.expandImage")+" "+name} onClick={onExpand}><img src={src} alt={name}/><Maximize2 size={15}/></button>:<img src={src} alt={name}/>):<small>{failed?t("tooling.error"):t("tooling.loading")}</small>}{caption&&<figcaption>{name}</figcaption>}</figure>;
 }
 
 function FixtureCard({fixture,onOpen}:{fixture:Fixture;onOpen:()=>void}) {
@@ -86,25 +86,65 @@ function FixtureCard({fixture,onOpen}:{fixture:Fixture;onOpen:()=>void}) {
   </div><div className="tl-fixture-body"><div className="tl-row"><small>{fixture.code}</small><span className={fixture.is_active?"tl-active":"tl-inactive"}>{l(fixture.is_active?"active":"inactive")}</span></div><h3>{fixture.name}</h3><p className="tl-card-description">{fixture.description}</p><small>{Array.from(new Set(fixture.applications.map(a=>a.all_clients?l("allClients"):a.customer_name))).join(", ")||"—"}</small><div className="tl-row"><strong>{fixture.current_revision?.label||"—"}</strong><button className="tl-open" onClick={onOpen}>{l("open")}<ChevronRight size={15}/></button></div>{downloadError&&<small role="alert" className="tl-error">{l("error")}</small>}</div></article>;
 }
 
+function ActivityHistory({id,refresh}:{id:number;refresh:number}){
+  const {t}=useTranslation();const l=(k:string)=>t("tooling."+k);
+  const [open,setOpen]=useState(false);const [page,setPage]=useState(1);const [events,setEvents]=useState<ActivityEvent[]>([]);const [next,setNext]=useState(false);const [loading,setLoading]=useState(false);const [error,setError]=useState(false);const [retry,setRetry]=useState(0);
+  useEffect(()=>{if(!open)return;let live=true;setLoading(true);setError(false);toolingApi.activity(id,page).then(r=>{if(live){setEvents(r.results);setNext(!!r.next);}}).catch(()=>{if(live)setError(true);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[id,page,open,refresh,retry]);
+  const value=(v:unknown):string=>{if(v===null||v===undefined||v==="")return "—";if(typeof v==="boolean")return l(v?"yes":"no");if(Array.isArray(v))return v.length?v.map(value).join(" · "):"—";if(typeof v==="object")return Object.entries(v as Record<string,unknown>).map(([k,x])=>t("tooling.auditFields."+k,{defaultValue:k})+": "+value(x)).join("; ");return String(v);};
+  return <details className="tl-card tl-disclosure" onToggle={e=>setOpen(e.currentTarget.open)}><summary><History size={17}/><strong>{l("activityHistory")}</strong><ChevronDown className="tl-disclosure-chevron" size={17}/></summary><div className="tl-disclosure-body">
+    {loading?<small>{l("loading")}</small>:error?<p role="alert" className="tl-error">{l("error")} <button onClick={()=>setRetry(n=>n+1)}>{l("retry")}</button></p>:!events.length?<small>{l("noActivity")}</small>:events.map(event=><article className="tl-event" key={event.id}><div className="tl-row tl-wrap"><strong>{t("tooling.actions."+event.action,{defaultValue:event.action})}</strong><small>{fmt(event.created_at)}</small></div><small>{event.actor_name}</small>{Object.keys(event.details||{}).length>0&&<details className="tl-event-details"><summary>{l("changeDetails")}</summary>{Object.entries(event.details).map(([k,v])=><div key={k} className="tl-event-field"><strong>{t("tooling.auditFields."+k,{defaultValue:k})}</strong><span>{value(v)}</span></div>)}</details>}</article>)}
+    <div className="tl-row tl-end"><button disabled={page===1||loading} onClick={()=>setPage(n=>n-1)}>{l("previous")}</button><small>{l("page")} {page}</small><button disabled={!next||loading} onClick={()=>setPage(n=>n+1)}>{l("next")}</button></div>
+  </div></details>;
+}
+
+function ImageViewer({fixture,images,initial,close}:{fixture:number;images:RefImage[];initial:number;close:()=>void}){
+  const {t}=useTranslation();const l=(k:string)=>t("tooling."+k);const [index,setIndex]=useState(initial);const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const el=dialog.current;if(el&&!el.open)el.showModal();return()=>{if(el?.open)el.close();};},[]);
+  const image=images[index];
+  return <dialog ref={dialog} className="tl-lightbox" onCancel={e=>{e.preventDefault();close();}} onKeyDown={e=>{if(e.key==="ArrowRight")setIndex(i=>(i+1)%images.length);if(e.key==="ArrowLeft")setIndex(i=>(i+images.length-1)%images.length);}}><div className="tl-row"><strong>{image.original_name}</strong><button className="tl-icon" autoFocus aria-label={l("close")} onClick={close}><X size={22}/></button></div><GalleryImage key={image.id} fixture={fixture} image={image.id} name={image.original_name} caption={false}/><div className="tl-row"><button disabled={images.length<2} onClick={()=>setIndex(i=>(i+images.length-1)%images.length)} aria-label={l("previousImage")}><ChevronLeft size={18}/></button><small>{index+1} / {images.length}</small><button disabled={images.length<2} onClick={()=>setIndex(i=>(i+1)%images.length)} aria-label={l("nextImage")}><ChevronRight size={18}/></button></div></dialog>;
+}
+
+function ConfirmAction({message,confirmLabel,onConfirm,onClose,busy}:{message:string;confirmLabel:string;onConfirm:()=>void;onClose:()=>void;busy:boolean}){
+  const {t}=useTranslation();const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const el=dialog.current;if(el&&!el.open)el.showModal();return()=>{if(el?.open)el.close();};},[]);
+  return <dialog ref={dialog} className="tl-confirm" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}><h3>{t("tooling.confirmAction")}</h3><p>{message}</p><div className="tl-row tl-end"><button autoFocus disabled={busy} onClick={onClose}>{t("tooling.cancel")}</button><button className="tl-primary" disabled={busy} onClick={onConfirm}>{busy?t("tooling.loading"):confirmLabel}</button></div></dialog>;
+}
+
 function Detail({id,close}:{id:number;close:()=>void}) {
   const {t}=useTranslation();const l=(k:string)=>t("tooling."+k);const navigate=useNavigate();
-  const [data,setData]=useState<FixtureDetail|null>(null);const [error,setError]=useState("");const [pendingImages,setPendingImages]=useState<File[]>([]);const [busy,setBusy]=useState(false);const canEdit=useAuthStore(s=>s.hasPermission("tooling","edit"));const [reload,setReload]=useState(0);
+  const [data,setData]=useState<FixtureDetail|null>(null);const [error,setError]=useState("");const [pendingImages,setPendingImages]=useState<File[]>([]);const [busy,setBusy]=useState(false);const canEdit=useAuthStore(s=>s.hasPermission("tooling","edit"));const [reload,setReload]=useState(0);const [activityRefresh,setActivityRefresh]=useState(0);const [viewer,setViewer]=useState<number|null>(null);const [confirm,setConfirm]=useState<{kind:"activation";active:boolean}|{kind:"image";id:number;name:string}|null>(null);
   useEffect(()=>{let live=true;toolingApi.detail(id).then(r=>{if(live)setData(r);}).catch(()=>{if(live)setError(l("error"));});return()=>{live=false;};},[id,reload]);
+  async function confirmChange(){if(!confirm||busy)return;setBusy(true);setError("");try{if(confirm.kind==="activation")await toolingApi.activation(id,confirm.active);else await toolingApi.removeImage(id,confirm.id);setConfirm(null);setReload(n=>n+1);setActivityRefresh(n=>n+1);}catch{setConfirm(null);setError(l("error"));}finally{setBusy(false);}}
   return <div className="tl-page tl-detail"><div className="tl-row"><button className="tl-back" onClick={close}><ArrowLeft size={15}/>{l("back")}</button></div>
     {error&&<p className="tl-error" role="alert">{error}</p>}{!data&&!error&&<p>{l("loading")}</p>}{data&&<>
     <header className="tl-card tl-detail-header">
       <div className="tl-row tl-wrap"><div className="tl-detail-title"><h1>{data.code}</h1><span className={data.is_active?"tl-active":"tl-inactive"}>{l(data.is_active?"active":"inactive")}</span><span className="tl-rev-chip">{data.current_revision?.label||"—"}</span></div>
-      <div className="tl-row tl-wrap">{data.current_revision?.id&&<button disabled={!data.is_active} onClick={()=>toolingApi.download(id,data.current_revision!.id,data.code+"_"+data.current_revision!.label+".zip").catch(()=>setError(l("error")))}><Download size={15}/>{l("zip")}</button>}{data.is_active&&canEdit&&<button className="tl-primary" onClick={()=>navigate("/tooling/"+id+"/revisions/new")}><GitBranch size={15}/>{l("newRevision")}</button>}</div></div>
+      <div className="tl-row tl-wrap">{data.current_revision?.id&&<button disabled={!data.is_active} onClick={()=>toolingApi.download(id,data.current_revision!.id,data.code+"_"+data.current_revision!.label+".zip").then(()=>setActivityRefresh(n=>n+1)).catch(()=>setError(l("error")))}><Download size={15}/>{l("zip")}</button>}{canEdit&&<button disabled={busy} onClick={()=>setConfirm({kind:"activation",active:!data.is_active})}><Power size={15}/>{l(data.is_active?"deactivate":"reactivate")}</button>}{data.is_active&&canEdit&&<button disabled={busy} onClick={()=>navigate("/tooling/"+id+"/edit")}><Pencil size={15}/>{l("editFixture")}</button>}{data.is_active&&canEdit&&<button className="tl-primary" onClick={()=>navigate("/tooling/"+id+"/revisions/new")}><GitBranch size={15}/>{l("newRevision")}</button>}</div></div>
       <div className="tl-detail-info"><strong>{data.name}</strong><span>{data.description}</span><small>{l("createdBy")}: {data.created_by_name} · {l("updated")}: {fmt(data.updated_at)}</small></div>
       <div className="tl-app-strip">{data.applications.map(a=><div className="tl-app-mini" key={a.id}><strong>{a.all_clients?l("allClients"):a.customer_name}</strong><span>{l("pn")}: {a.part_numbers.map(p=>p.ssiPN).join(", ")||l("noPn")}</span>{a.station&&<span>{l("station")}: {a.station}</span>}{a.equipment_code&&<span>{l("equipment")}: {a.equipment_code}</span>}</div>)}</div>
       {!data.is_active&&<p className="tl-error">{l("readOnly")}</p>}
     </header>
     <details className="tl-card tl-disclosure"><summary><Images size={17}/><strong>{l("gallery")}</strong><small>{data.images.length} {l("images")}</small><ChevronDown className="tl-disclosure-chevron" size={17}/></summary><div className="tl-disclosure-body">
-    {data.is_active&&canEdit&&<div className="tl-gallery-controls"><SelectedImages images={pendingImages} change={setPendingImages}/><button className="tl-primary" disabled={busy||!pendingImages.length} onClick={async()=>{setBusy(true);setError("");try{await toolingApi.uploadImages(id,pendingImages);setPendingImages([]);setReload(n=>n+1);}catch{setError(l("error"));}finally{setBusy(false);}}}>{l("uploadImages")}</button></div>}
-    <div className="tl-gallery">{data.images.map(a=><GalleryImage key={a.id} fixture={id} image={a.id} name={a.original_name}/>)}</div>{!data.images.length&&<small>{l("noImages")}</small>}</div></details>
-    <section className="tl-card tl-revision-list"><div className="tl-row"><h3>{l("history")}</h3><small>{data.revisions.length}</small></div>{data.revisions.map(r=><details key={r.id} className="tl-revision-entry" open={r.number===data.current_revision?.number?true:undefined}><summary><strong>{r.label}</strong>{r.number===data.current_revision?.number&&<span className="tl-rev-chip">{l("current")}</span>}<small>{r.created_by_name} · {fmt(r.created_at)}</small><ChevronDown size={15}/></summary><div className="tl-revision-content"><div className="tl-row"><p>{r.reason}</p><button disabled={!data.is_active} onClick={()=>toolingApi.download(id,r.id,data.code+"_"+r.label+".zip").catch(()=>setError(l("error")))}><Download size={14}/>{l("zip")}</button></div>{r.files.map(f=><div className="tl-file" key={f.id}><span>{f.relative_path}</span><button className="tl-icon" aria-label={l("download")+" "+f.relative_path} disabled={!data.is_active} onClick={()=>toolingApi.download(id,r.id,f.relative_path.split("/").pop()||f.relative_path,f.id).catch(()=>setError(l("error")))}><Download size={15}/></button></div>)}</div></details>)}</section>
+    {data.is_active&&canEdit&&<div className="tl-gallery-controls"><SelectedImages images={pendingImages} change={setPendingImages}/><button className="tl-primary" disabled={busy||!pendingImages.length} onClick={async()=>{setBusy(true);setError("");try{await toolingApi.uploadImages(id,pendingImages);setPendingImages([]);setReload(n=>n+1);setActivityRefresh(n=>n+1);}catch{setError(l("error"));}finally{setBusy(false);}}}>{l("uploadImages")}</button></div>}
+    <div className="tl-gallery">{data.images.map((a,i)=><div key={a.id} className="tl-gallery-item"><GalleryImage fixture={id} image={a.id} name={a.original_name} onExpand={()=>setViewer(i)}/>{data.is_active&&canEdit&&<button className="tl-image-remove" disabled={busy} title={l("removeImage")} aria-label={l("removeImage")+" "+a.original_name} onClick={()=>setConfirm({kind:"image",id:a.id,name:a.original_name})}><Trash2 size={14}/></button>}</div>)}</div>{!data.images.length&&<small>{l("noImages")}</small>}</div></details>
+    <section className="tl-card tl-revision-list"><div className="tl-row"><h3>{l("history")}</h3><small>{data.revisions.length}</small></div>{data.revisions.map(r=><details key={r.id} className="tl-revision-entry" open={r.number===data.current_revision?.number?true:undefined}><summary><strong>{r.label}</strong>{r.number===data.current_revision?.number&&<span className="tl-rev-chip">{l("current")}</span>}<small>{r.created_by_name} · {fmt(r.created_at)}</small><ChevronDown size={15}/></summary><div className="tl-revision-content"><div className="tl-row"><p>{r.reason}</p><button disabled={!data.is_active} onClick={()=>toolingApi.download(id,r.id,data.code+"_"+r.label+".zip").then(()=>setActivityRefresh(n=>n+1)).catch(()=>setError(l("error")))}><Download size={14}/>{l("zip")}</button></div>{r.files.map(f=><div className="tl-file" key={f.id}><span>{f.relative_path}</span><button className="tl-icon" aria-label={l("download")+" "+f.relative_path} disabled={!data.is_active} onClick={()=>toolingApi.download(id,r.id,f.relative_path.split("/").pop()||f.relative_path,f.id).then(()=>setActivityRefresh(n=>n+1)).catch(()=>setError(l("error")))}><Download size={15}/></button></div>)}</div></details>)}</section>
+    <ActivityHistory id={id} refresh={activityRefresh}/>{viewer!==null&&data.images[viewer]&&<ImageViewer fixture={id} images={data.images} initial={viewer} close={()=>setViewer(null)}/>}
+    {confirm&&<ConfirmAction busy={busy} message={confirm.kind==="activation"?l(confirm.active?"confirmReactivate":"confirmDeactivate"):t("tooling.confirmRemoveImage",{name:confirm.name})} confirmLabel={l(confirm.kind==="activation"?(confirm.active?"reactivate":"deactivate"):"removeImage")} onConfirm={confirmChange} onClose={()=>setConfirm(null)}/>}
     </>}
   </div>;
+}
+
+export function ToolingEditPage(){
+  const {id}=useParams();const fixtureId=Number(id);const navigate=useNavigate();const {t}=useTranslation();const l=(k:string)=>t("tooling."+k);
+  const [data,setData]=useState<FixtureDetail|null>(null);const [units,setUnits]=useState<BU[]>([]);const [name,setName]=useState("");const [description,setDescription]=useState("");const [apps,setApps]=useState<ApplicationInput[]>([]);const [error,setError]=useState("");const [busy,setBusy]=useState(false);const [retry,setRetry]=useState(0);
+  useEffect(()=>{let live=true;setError("");Promise.all([toolingApi.detail(fixtureId),toolingApi.units()]).then(([fixture,catalog])=>{if(!live)return;setData(fixture);setUnits(catalog);setName(fixture.name);setDescription(fixture.description);setApps(fixture.applications.map(a=>({bu_id:a.all_clients?null:Number(a.customer_key),all_clients:a.all_clients,pn_ids:a.part_numbers.map(p=>p.pn_id),station:a.station,equipment_code:a.equipment_code})));}).catch(()=>{if(live)setError(l("error"));});return()=>{live=false;};},[fixtureId,retry]);
+  const back=()=>navigate("/tooling/"+fixtureId);
+  async function submit(e:React.FormEvent){e.preventDefault();if(busy||!data?.is_active)return;setError("");if(!name.trim()||!description.trim()||!apps.length||apps.some(a=>!a.all_clients&&!a.bu_id)){setError(l("required"));return;}setBusy(true);try{await toolingApi.update(fixtureId,{name:name.trim(),description:description.trim(),applications:apps});navigate("/tooling/"+fixtureId,{replace:true,state:{notice:l("fixtureUpdated")}});}catch{setError(l("error"));}finally{setBusy(false);}}
+  return <PageFrame title={l("editFixture")} close={()=>{if(!busy)back();}} backLabel={l("backDetail")}>{error&&<p role="alert" className="tl-error">{error} {!data&&<button onClick={()=>setRetry(n=>n+1)}>{l("retry")}</button>}</p>}{!data&&!error&&<p>{l("loading")}</p>}{data&&!data.is_active&&<p className="tl-error">{l("readOnly")}</p>}{data?.is_active&&<form className="tl-form" onSubmit={submit}><fieldset className="tl-fieldset" disabled={busy}><div className="tl-preview"><strong>{data.code} · {data.current_revision?.label||"—"}</strong><small>{l("metadataHint")}</small></div>
+    <label>{l("name")} *<input required maxLength={255} value={name} onChange={e=>setName(e.target.value)}/></label><label>{l("description")} *<textarea required rows={3} value={description} onChange={e=>setDescription(e.target.value)}/></label>
+    <div className="tl-row"><h3>{l("applications")}</h3><button type="button" onClick={()=>setApps(a=>[...a,blank()])}><Plus size={15}/>{l("addApplication")}</button></div>
+    {apps.map((a,i)=><ApplicationFields key={i} value={a} units={units} change={v=>setApps(old=>old.map((x,j)=>j===i?v:x))} remove={apps.length>1?()=>setApps(old=>old.filter((_,j)=>i!==j)):undefined}/>)}
+    </fieldset><footer className="tl-row tl-end"><button type="button" disabled={busy} onClick={back}>{l("cancel")}</button><button className="tl-primary" disabled={busy}>{busy?l("loading"):l("saveChanges")}</button></footer></form>}</PageFrame>;
 }
 
 export function ToolingRevisionPage(){
