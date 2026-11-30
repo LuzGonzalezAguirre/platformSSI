@@ -1,0 +1,155 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from django.db.models import OuterRef, Subquery, Prefetch, Q, Count
+from django.shortcuts import get_object_or_404
+from rest_framework import generics, serializers
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.permissions.drf import HasMappedModulePermission
+from apps.permissions.services import PermissionService
+from . import catalog
+from .models import Fixture, FixtureRevision, ReferenceImage, ToolingSettings, ToolingSequence, ToolingAuditLog
+from .naming import fixture_code, revision_label
+from .serializers import (FixtureSerializer, FixtureDetailSerializer, ActivitySerializer,
+                          SettingsSerializer, ActivationSerializer)
+from .services import set_fixture_active, record_activity
+from .storage import allowed_root
+
+
+class ToolingView(APIView):
+    permission_classes = [HasMappedModulePermission]
+    permission_module = "tooling"
+    permission_action_map = {"GET": "view", "HEAD": "view", "OPTIONS": "view"}
+
+
+def fixture_queryset():
+    latest = FixtureRevision.objects.filter(fixture_id=OuterRef("pk")).order_by("-number")
+    return Fixture.objects.select_related("created_by").prefetch_related("applications").annotate(
+        current_revision_number=Subquery(latest.values("number")[:1]),
+        current_revision_label=Subquery(latest.values("label")[:1]),
+    ).order_by("-created_at", "-pk")
+
+
+class FixtureListView(generics.ListAPIView):
+    permission_classes = [HasMappedModulePermission]
+    permission_module = "tooling"
+    permission_action_map = ToolingView.permission_action_map
+    serializer_class = FixtureSerializer
+
+    def get_queryset(self):
+        qs = fixture_queryset()
+        search = self.request.query_params.get("search", "").strip()
+        if search:
+            qs = qs.filter(Q(code__icontains=search) | Q(name__icontains=search) |
+                           Q(description__icontains=search) | Q(applications__equipment_code__icontains=search) |
+                           Q(applications__station__icontains=search) |
+                           Q(applications__part_numbers__icontains=search)).distinct()
+        active = self.request.query_params.get("status")
+        if active in ("active", "inactive"):
+            qs = qs.filter(is_active=active == "active")
+        bu = self.request.query_params.get("bu_id")
+        if bu == "all":
+            qs = qs.filter(applications__all_clients=True).distinct()
+        elif bu:
+            qs = qs.filter(Q(applications__customer_key=bu) | Q(applications__all_clients=True)).distinct()
+        return qs
+
+
+class FixtureDetailView(ToolingView):
+    def get(self, request, fixture_id):
+        obj = get_object_or_404(fixture_queryset().prefetch_related(
+            "revisions__files", "revisions__created_by",
+            Prefetch("images", queryset=ReferenceImage.objects.filter(is_active=True)),
+        ), pk=fixture_id)
+        return Response(FixtureDetailSerializer(obj).data)
+
+
+class FixtureActivityView(generics.ListAPIView):
+    permission_classes = [HasMappedModulePermission]
+    permission_module = "tooling"
+    permission_action_map = ToolingView.permission_action_map
+    serializer_class = ActivitySerializer
+
+    def get_queryset(self):
+        fixture = get_object_or_404(Fixture, pk=self.kwargs["fixture_id"])
+        return ToolingAuditLog.objects.filter(fixture=fixture).select_related("actor")
+
+
+class FixtureActivationView(ToolingView):
+    permission_action_map = {"POST": "edit", "OPTIONS": "view"}
+
+    def post(self, request, fixture_id):
+        get_object_or_404(Fixture, pk=fixture_id)
+        data = ActivationSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        obj = set_fixture_active(fixture_id=fixture_id, active=data.validated_data["is_active"], actor=request.user)
+        return Response({"id": obj.pk, "is_active": obj.is_active})
+
+
+class SummaryView(ToolingView):
+    def get(self, request):
+        return Response(Fixture.objects.aggregate(
+            total=Count("pk"), active=Count("pk", filter=Q(is_active=True)),
+            inactive=Count("pk", filter=Q(is_active=False)),
+        ))
+
+
+class BusinessUnitsView(ToolingView):
+    def get(self, request):
+        return Response({"data": catalog.business_units()})
+
+
+class PartNumbersView(ToolingView):
+    def get(self, request):
+        try:
+            bu_id = int(request.query_params.get("bu_id", ""))
+            if bu_id <= 0:
+                raise ValueError
+        except ValueError:
+            raise ValidationError({"bu_id": "A valid BU is required."})
+        return Response({"data": catalog.part_numbers(bu_id)})
+
+
+class NamingPreviewView(ToolingView):
+    def get(self, request):
+        obj = ToolingSettings.objects.get(pk=1)
+        number = ToolingSequence.objects.get(pk=1).last_value + 1
+        code = fixture_code(obj.code_template, number)
+        label = revision_label(obj.revision_template, 1)
+        return Response({"code": code, "revision": label, "full_name": f"{code}_{label}",
+                         "is_reserved": False})
+
+
+class SettingsView(ToolingView):
+    permission_module = "administration"
+    permission_action_map = {"GET": "edit", "HEAD": "edit", "OPTIONS": "edit", "PATCH": "edit"}
+
+    def get(self, request):
+        return Response(SettingsSerializer(ToolingSettings.objects.get(pk=1)).data)
+
+    @transaction.atomic
+    def patch(self, request):
+        obj = ToolingSettings.objects.select_for_update().get(pk=1)
+        before = {key: getattr(obj, key) for key in ("code_template", "revision_template", "design_root", "image_root")}
+        serializer = SettingsSerializer(obj, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        values = {**before, **serializer.validated_data}
+        number = ToolingSequence.objects.get(pk=1).last_value + 1
+        try:
+            code = fixture_code(values["code_template"], number)
+            revision_label(values["revision_template"], 1)
+            if Fixture.objects.filter(code__iexact=code).exists():
+                raise DjangoValidationError("Generated code already exists.")
+            for field, env in (("design_root", "TOOLING_DESIGN_MOUNT"), ("image_root", "TOOLING_IMAGE_MOUNT")):
+                if values[field] and (field in serializer.validated_data or not before[field]):
+                    values[field] = str(allowed_root(values[field], env))
+        except (DjangoValidationError, OSError) as exc:
+            raise ValidationError({"detail": "Invalid naming or inaccessible permitted storage root."}) from exc
+        changes = {key: {"before": before[key], "after": value} for key, value in values.items() if value != before[key]}
+        if changes:
+            serializer.save(**values)
+            # Keep private storage paths out of fixture-level history.
+            record_activity(actor=request.user, action="SETTINGS_UPDATED", details=changes)
+        return Response(SettingsSerializer(obj).data)
