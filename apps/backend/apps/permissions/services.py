@@ -21,6 +21,9 @@ PERMISSION_DEFINITIONS = [
     (Module.WAREHOUSE,      Action.CREATE, "Crear registros en Almacén"),
     (Module.WAREHOUSE,      Action.EDIT,   "Editar registros en Almacén"),
     (Module.WAREHOUSE,      Action.DELETE, "Eliminar registros en Almacén"),
+    (Module.TOOLING, Action.VIEW, "Consultar fixturas"),
+    (Module.TOOLING, Action.CREATE, "Registrar fixturas"),
+    (Module.TOOLING, Action.EDIT, "Gestionar fixturas y revisiones"),
     (Module.ADMINISTRATION, Action.VIEW,   "Ver módulo de Administración"),
     (Module.ADMINISTRATION, Action.CREATE, "Crear registros en Administración"),
     (Module.ADMINISTRATION, Action.EDIT,   "Editar registros en Administración"),
@@ -58,6 +61,7 @@ ROLE_DEFINITIONS = [
         "description": "Ingeniero de Calidad — gestión completa de calidad",
         "is_system": True,
         "permissions": [
+            "tooling.view", "tooling.create", "tooling.edit",
             "quality.view", "quality.create", "quality.edit",
             "production.view",
         ],
@@ -68,6 +72,7 @@ ROLE_DEFINITIONS = [
         "description": "Ingeniero de Procesos — gestión de producción",
         "is_system": True,
         "permissions": [
+            "tooling.view", "tooling.create", "tooling.edit",
             "production.view", "production.create", "production.edit",
             "quality.view",
         ],
@@ -78,6 +83,7 @@ ROLE_DEFINITIONS = [
         "description": "Ingeniero de Mantenimiento — gestión de activos",
         "is_system": True,
         "permissions": [
+            "tooling.view", "tooling.create", "tooling.edit",
             "maintenance.view", "maintenance.create", "maintenance.edit",
             "production.view",
         ],
@@ -88,6 +94,7 @@ ROLE_DEFINITIONS = [
         "description": "Ingeniero de Inventarios — gestión de almacén",
         "is_system": True,
         "permissions": [
+            "tooling.view", "tooling.create", "tooling.edit",
             "warehouse.view", "warehouse.create", "warehouse.edit",
             "production.view",
         ],
@@ -98,6 +105,7 @@ ROLE_DEFINITIONS = [
         "description": "Administrador del sistema MES — acceso total",
         "is_system": True,
         "permissions": [
+            "tooling.view", "tooling.create", "tooling.edit",
             "production.view", "production.create", "production.edit", "production.delete",
             "quality.view", "quality.create", "quality.edit", "quality.delete",
             "maintenance.view", "maintenance.create", "maintenance.edit", "maintenance.delete",
@@ -126,7 +134,7 @@ class PermissionService:
     def get_user_permissions(user) -> dict:
         if user.is_superuser:
             return {
-                module: list(Action.values)
+                module: [action for action in Action.values if module != Module.TOOLING or action != Action.DELETE]
                 for module in Module.values
             }
 

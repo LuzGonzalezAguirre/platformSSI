@@ -81,6 +81,7 @@
   },
   "nav": {
     "sections": {
+      "tooling": "Tooling Manager",
       "production": "Produccion",
       "quality": "Calidad",
       "maintenance": "Mantenimiento",

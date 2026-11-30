@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type ModuleKey = "production" | "quality" | "maintenance" | "warehouse" | "administration";
+export type ModuleKey = "production" | "quality" | "maintenance" | "warehouse" | "tooling" | "administration";
 export type ActionKey = "view" | "create" | "edit" | "delete";
 export type UserPermissions = Record<ModuleKey, ActionKey[]>;
 
