@@ -48,7 +48,7 @@ import IncomingInspectionPage from "./modules/incoming-inspection/IncomingInspec
 import DowntimePage from "./modules/quality/downtime/DowntimePage";
 import ScrapRatePage from "./modules/quality/cogp/ScrapRatePage";
 
-import ToolingPage, { ToolingCreatePage, ToolingDetailPage } from "./modules/tooling/ToolingPage";
+import ToolingPage, { ToolingCreatePage, ToolingDetailPage, ToolingRevisionPage } from "./modules/tooling/ToolingPage";
 
 const now = new Date();
 const hour = now.getHours();
@@ -112,6 +112,7 @@ function AppRoutes() {
         <Route path="/maintenance/orders" element={withPermission("maintenance", <div>Órdenes de Mantenimiento</div>)} />
         <Route path="/tooling" element={withPermission("tooling", <ToolingPage />)} />
         <Route path="/tooling/new" element={withPermission("tooling", <ToolingCreatePage />, "create")} />
+        <Route path="/tooling/:id/revisions/new" element={withPermission("tooling", <ToolingRevisionPage />, "edit")} />
         <Route path="/tooling/:id" element={withPermission("tooling", <ToolingDetailPage />)} />
         <Route path="/settings/users" element={withPermission("administration", <UsersPage />)} />
         <Route path="/settings/roles" element={withPermission("administration", <RolesPage />)} />

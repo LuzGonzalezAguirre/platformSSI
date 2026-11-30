@@ -27,6 +27,7 @@ class ToolingView(APIView):
 def fixture_queryset():
     latest = FixtureRevision.objects.filter(fixture_id=OuterRef("pk")).order_by("-number")
     return Fixture.objects.select_related("created_by").prefetch_related("applications", Prefetch("images", queryset=ReferenceImage.objects.filter(is_active=True).order_by("pk"))).annotate(
+        current_revision_id=Subquery(latest.values("pk")[:1]),
         current_revision_number=Subquery(latest.values("number")[:1]),
         current_revision_label=Subquery(latest.values("label")[:1]),
     ).order_by("-created_at", "-pk")

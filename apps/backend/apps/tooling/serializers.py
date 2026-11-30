@@ -42,7 +42,7 @@ class FixtureSerializer(serializers.ModelSerializer):
     def get_current_revision(self, obj):
         number = getattr(obj, "current_revision_number", None)
         label = getattr(obj, "current_revision_label", None)
-        return {"number": number, "label": label} if number is not None else None
+        return {"id": getattr(obj, "current_revision_id", None), "number": number, "label": label} if number is not None else None
 
     class Meta:
         model = Fixture

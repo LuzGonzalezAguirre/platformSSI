@@ -5,7 +5,7 @@ export interface BU { bu_id: number; bu_name: string }
 export interface PN { pn_id: number; ssiPN: string; bu_id: number }
 export interface Application { id: number; customer_key: string; customer_name: string; all_clients: boolean; part_numbers: {pn_id: number; ssiPN: string}[]; station: string; equipment_code: string }
 export interface ApplicationInput { bu_id: number | null; all_clients: boolean; pn_ids: number[]; station: string; equipment_code: string }
-export interface Fixture { id: number; code: string; name: string; description: string; is_active: boolean; created_by_name: string; updated_at: string; applications: Application[]; images: RefImage[]; current_revision: {number: number; label: string} | null }
+export interface Fixture { id: number; code: string; name: string; description: string; is_active: boolean; created_by_name: string; updated_at: string; applications: Application[]; images: RefImage[]; current_revision: {id: number; number: number; label: string} | null }
 export interface DesignFile {id: number; relative_path: string; size_bytes: number; sha256: string}
 export interface Revision {id: number; number: number; label: string; reason: string; created_by_name: string; created_at: string; files: DesignFile[]}
 export interface RefImage {id: number; original_name: string}
@@ -25,6 +25,11 @@ export const toolingApi = {
     form.append("metadata", JSON.stringify(metadata));
     uploads.forEach(({file,path})=>{form.append("files",file);form.append("paths",path);});
     return apiClient.post<{id:number;code:string}>(`${base}/fixtures/create/`,form,{headers:{"Content-Type":"multipart/form-data"}}).then(r=>r.data);
+  },
+  createRevision: (id:number, metadata:{reason:string;base_revision:number;exclude_paths:string[]}, uploads:Upload[]) => {
+    const form=new FormData();form.append("metadata",JSON.stringify(metadata));
+    uploads.forEach(({file,path})=>{form.append("files",file);form.append("paths",path);});
+    return apiClient.post<Revision>(`${base}/fixtures/${id}/revisions/`,form,{headers:{"Content-Type":"multipart/form-data"}}).then(r=>r.data);
   },
   uploadImages: (id:number, images:File[]) => {
     const form=new FormData();images.forEach(file=>form.append("images",file));
