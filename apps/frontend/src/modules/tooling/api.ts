@@ -1,6 +1,21 @@
 import apiClient from "../../services/api.client";
 
 const base = "/tooling";
+
+// Django uses RFC 6266 filename or UTF-8 filename* for attachments.
+function attachmentName(header: unknown, fallback: string): string {
+  if (typeof header !== "string") return fallback;
+  const encoded = header.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+  let name = "";
+  if (encoded) {
+    try { name = decodeURIComponent(encoded[1].trim()); } catch { /* use plain filename */ }
+  }
+  if (!name) {
+    const plain = header.match(/filename\s*=\s*(?:"((?:\\.|[^"])*)"|([^;]+))/i);
+    if (plain) name = (plain[1] ?? plain[2]).trim().replace(/\\(.)/g, "$1");
+  }
+  return name && !/[\/\\\u0000-\u001f]/.test(name) ? name : fallback;
+}
 export interface BU { bu_id: number; bu_name: string }
 export interface PN { pn_id: number; ssiPN: string; bu_id: number }
 export interface Application { id: number; customer_key: string; customer_name: string; all_clients: boolean; part_numbers: {pn_id: number; ssiPN: string}[]; station: string; equipment_code: string }
@@ -40,6 +55,6 @@ export const toolingApi = {
     const path=`${base}/fixtures/${id}/revisions/${revision}/`+(file===undefined?"download/":`files/${file}/download/`);
     const response=await apiClient.get<Blob>(path,{responseType:"blob"});
     const url=URL.createObjectURL(response.data);
-    const a=document.createElement("a");a.href=url;a.download=filename;a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const a=document.createElement("a");a.href=url;a.download=attachmentName(response.headers["content-disposition"],filename);a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   },
 };

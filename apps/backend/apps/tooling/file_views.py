@@ -44,8 +44,21 @@ def checked_image(upload):
         raise ValidationError("Invalid reference image.") from None
 
 
+# Standalone export formats only; native CAD and unknown formats retain original names.
+PREFIXED_EXPORTS = {".stl", ".3mf", ".step", ".stp", ".iges", ".igs"}
+
+
+def individual_download_name(fixture_code, revision_label, relative_path):
+    original = Path(relative_path).name
+    if Path(original).suffix.lower() in PREFIXED_EXPORTS:
+        return f"{fixture_code}_{revision_label}_{original}"
+    return original
+
+
 def private_response(stream, filename, content_type, attachment=True):
     response = FileResponse(stream, as_attachment=attachment, filename=filename, content_type=content_type)
+    if attachment:
+        response["Access-Control-Expose-Headers"] = "Content-Disposition"
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
     return response
@@ -73,9 +86,10 @@ class RevisionFileDownloadView(ToolingView):
         stream = None
         try:
             stream = revision_file_path(revision, file).open("rb")
+            filename = individual_download_name(fixture.code, revision.label, file.relative_path)
             record_activity(actor=request.user, fixture=fixture, action="FILE_DOWNLOADED",
-                            details={"revision": revision.label, "file": file.relative_path})
-            return private_response(stream, Path(file.relative_path).name, "application/octet-stream")
+                            details={"revision": revision.label, "file": file.relative_path, "download_name": filename})
+            return private_response(stream, filename, "application/octet-stream")
         except (OSError, DjangoValidationError):
             if stream:
                 stream.close()
