@@ -276,12 +276,20 @@ export const sidebarConfig: NavSection[] = [
     ],
   },
   {
+    id: "tooling",
+    module: "tooling",
+    labelKey: "nav.sections.tooling",
+    icon: "Box",
+    order: 5,
+    items: [{ id: "tooling.catalog", labelKey: "nav.items.toolingCatalog", path: "/tooling", icon: "LayoutGrid" }],
+  },
+  {
     id: "administration",
     module: "administration",
     labelKey: "nav.sections.administration",
     icon: "ShieldCheck",
 
-    order: 5,
+    order: 6,
     items: [
       {
         id: "administration.users",
@@ -296,6 +304,13 @@ export const sidebarConfig: NavSection[] = [
         path: "/settings/roles",
         icon: "Lock",
 
+      },
+      {
+        id: "administration.tooling",
+        labelKey: "nav.items.toolingSettings",
+        path: "/settings/tooling",
+        icon: "Settings2",
+        requiredAction: "edit",
       },
       {
         id: "administration.audit",

@@ -47,6 +47,8 @@ services:
     ports:
       - "8000:8000"
     environment:
+      TOOLING_PROXY_URL: ${TOOLING_PROXY_URL:-}
+      TOOLING_PROXY_TOKEN: ${TOOLING_PROXY_TOKEN:-}
       DJANGO_SETTINGS_MODULE: config.settings.development
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
       POSTGRES_DB: ${POSTGRES_DB:-mes_db}

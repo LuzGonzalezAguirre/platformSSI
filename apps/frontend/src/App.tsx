@@ -48,6 +48,10 @@ import IncomingInspectionPage from "./modules/incoming-inspection/IncomingInspec
 import DowntimePage from "./modules/quality/downtime/DowntimePage";
 import ScrapRatePage from "./modules/quality/cogp/ScrapRatePage";
 
+import ToolingPage, { ToolingCreatePage, ToolingDetailPage, ToolingRevisionPage, ToolingEditPage } from "./modules/tooling/ToolingPage";
+
+import ToolingSettingsPage from "./modules/tooling/ToolingSettingsPage";
+
 const now = new Date();
 const hour = now.getHours();
 const greeting = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
@@ -108,6 +112,12 @@ function AppRoutes() {
         <Route path="/production/assistance" element={withPermission("production", <AssistancePage />)} />
         <Route path="/production/leysilla" element={withPermission("production", <LeysillaPage />)} />
         <Route path="/maintenance/orders" element={withPermission("maintenance", <div>Órdenes de Mantenimiento</div>)} />
+        <Route path="/tooling" element={withPermission("tooling", <ToolingPage />)} />
+        <Route path="/tooling/new" element={withPermission("tooling", <ToolingCreatePage />, "create")} />
+        <Route path="/tooling/:id/edit" element={withPermission("tooling", <ToolingEditPage />, "edit")} />
+        <Route path="/tooling/:id/revisions/new" element={withPermission("tooling", <ToolingRevisionPage />, "edit")} />
+        <Route path="/tooling/:id" element={withPermission("tooling", <ToolingDetailPage />)} />
+        <Route path="/settings/tooling" element={withPermission("administration", <ToolingSettingsPage />, "edit")} />
         <Route path="/settings/users" element={withPermission("administration", <UsersPage />)} />
         <Route path="/settings/roles" element={withPermission("administration", <RolesPage />)} />
         <Route path="/settings/audit" element={withPermission("administration", <AuditPage />)} />

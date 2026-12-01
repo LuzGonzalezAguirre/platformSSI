@@ -1,0 +1,12 @@
+# Opt-in local development only. Never use this override in production.
+services:
+  backend:
+    volumes:
+      - tooling_local_designs:/var/lib/platformssi/tooling/designs
+      - tooling_local_images:/var/lib/platformssi/tooling/images
+    environment:
+      TOOLING_DESIGN_MOUNT: /var/lib/platformssi/tooling/designs
+      TOOLING_IMAGE_MOUNT: /var/lib/platformssi/tooling/images
+volumes:
+  tooling_local_designs:
+  tooling_local_images:

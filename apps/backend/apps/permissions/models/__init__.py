@@ -6,6 +6,7 @@ class Module(models.TextChoices):
     QUALITY        = "quality",        "Calidad"
     MAINTENANCE    = "maintenance",    "Mantenimiento"
     WAREHOUSE      = "warehouse",      "Almacén"
+    TOOLING        = "tooling",        "Tooling Manager"
     ADMINISTRATION = "administration", "Administración"
 
 

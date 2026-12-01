@@ -8,6 +8,7 @@ const MODULES = [
   { value: "quality",        icon: "BadgeCheck" },
   { value: "maintenance",    icon: "Wrench" },
   { value: "warehouse",      icon: "Warehouse" },
+  { value: "tooling", icon: "Box" },
   { value: "administration", icon: "ShieldCheck" },
 ];
 
@@ -62,6 +63,7 @@ export default function RolesPage() {
   };
 
   const togglePermission = (module: string, action: string) => {
+    if (module === "tooling" && action === "delete") return;
     const key = `${module}.${action}`;
     const updated = permissions.includes(key)
       ? permissions.filter((p) => p !== key)
@@ -71,7 +73,7 @@ export default function RolesPage() {
   };
 
   const toggleModule = (module: string) => {
-    const allKeys = ACTIONS.map((a) => `${module}.${a}`);
+    const allKeys = ACTIONS.filter(a => module !== "tooling" || a !== "delete").map((a) => `${module}.${a}`);
     const allEnabled = allKeys.every((k) => permissions.includes(k));
     const updated = allEnabled
       ? permissions.filter((p) => !allKeys.includes(p))
@@ -192,7 +194,7 @@ export default function RolesPage() {
                 </thead>
                 <tbody>
                   {MODULES.map((mod) => {
-                    const allKeys = ACTIONS.map((a) => `${mod.value}.${a}`);
+                    const allKeys = ACTIONS.filter(a => mod.value !== "tooling" || a !== "delete").map((a) => `${mod.value}.${a}`);
                     const allEnabled = allKeys.every((k) => permissions.includes(k));
                     const ModIcon = (Icons as any)[mod.icon];
                     return (
@@ -208,6 +210,7 @@ export default function RolesPage() {
                           </div>
                         </td>
                         {ACTIONS.map((action) => {
+                          if (mod.value === "tooling" && action === "delete") return <td key={action} style={{ ...s.td, textAlign: "center" }}>—</td>;
                           const key = `${mod.value}.${action}`;
                           const active = permissions.includes(key);
                           return (
