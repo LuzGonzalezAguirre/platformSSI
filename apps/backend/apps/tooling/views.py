@@ -1,3 +1,6 @@
+import os
+import tempfile
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import OuterRef, Subquery, Prefetch, Q, Count
@@ -11,7 +14,7 @@ from apps.permissions.drf import HasMappedModulePermission
 from apps.permissions.services import PermissionService
 from . import catalog
 from .models import Fixture, FixtureRevision, ReferenceImage, ToolingSettings, ToolingSequence, ToolingAuditLog
-from .naming import fixture_code, revision_label
+from .naming import fixture_code, revision_label, safe_component
 from .serializers import (FixtureSerializer, FixtureDetailSerializer, ActivitySerializer,
                           SettingsSerializer, ActivationSerializer)
 from .services import set_fixture_active, record_activity
@@ -127,7 +130,9 @@ class SettingsView(ToolingView):
     permission_action_map = {"GET": "edit", "HEAD": "edit", "OPTIONS": "edit", "PATCH": "edit"}
 
     def get(self, request):
-        return Response(SettingsSerializer(ToolingSettings.objects.get(pk=1)).data)
+        data = dict(SettingsSerializer(ToolingSettings.objects.get(pk=1)).data)
+        data["next_sequence"] = str(ToolingSequence.objects.get(pk=1).last_value + 1)
+        return Response(data)
 
     @transaction.atomic
     def patch(self, request):
@@ -139,7 +144,8 @@ class SettingsView(ToolingView):
         number = ToolingSequence.objects.get(pk=1).last_value + 1
         try:
             code = fixture_code(values["code_template"], number)
-            revision_label(values["revision_template"], 1)
+            label = revision_label(values["revision_template"], 1)
+            safe_component(f"{code}_{label}")
             if Fixture.objects.filter(code__iexact=code).exists():
                 raise DjangoValidationError("Generated code already exists.")
             for field, env in (("design_root", "TOOLING_DESIGN_MOUNT"), ("image_root", "TOOLING_IMAGE_MOUNT")):
@@ -152,4 +158,66 @@ class SettingsView(ToolingView):
             serializer.save(**values)
             # Keep private storage paths out of fixture-level history.
             record_activity(actor=request.user, action="SETTINGS_UPDATED", details=changes)
-        return Response(SettingsSerializer(obj).data)
+        data = dict(SettingsSerializer(obj).data)
+        data["next_sequence"] = str(number)
+        return Response(data)
+
+
+class SettingsPreviewView(SettingsView):
+    permission_action_map = {"POST": "edit", "OPTIONS": "edit"}
+    http_method_names = ["post", "options"]
+
+    def post(self, request):
+        serializer = SettingsSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        obj = ToolingSettings.objects.get(pk=1)
+        number = ToolingSequence.objects.get(pk=1).last_value + 1
+        try:
+            code = fixture_code(serializer.validated_data.get("code_template", obj.code_template), number)
+            label = revision_label(serializer.validated_data.get("revision_template", obj.revision_template), 1)
+            if Fixture.objects.filter(code__iexact=code).exists():
+                raise DjangoValidationError("Generated code already exists.")
+            safe_component(f"{code}_{label}")
+        except DjangoValidationError as exc:
+            raise ValidationError({"detail": exc.messages}) from exc
+        return Response({"code": code, "revision": label, "full_name": f"{code}_{label}",
+                         "next_sequence": str(number), "is_reserved": False})
+
+
+def probe_storage(value, env):
+    result = {"configured": bool(value), "readable": False, "writable": False, "status": "unconfigured"}
+    if not value:
+        return result
+    try:
+        root = allowed_root(value, env)
+        with os.scandir(root) as entries:
+            next(entries, None)
+        result["readable"] = True
+        result["status"] = "write_failed"
+        # TemporaryFile removes its own test artifact when closed.
+        with tempfile.TemporaryFile(dir=root) as stream:
+            stream.write(b"tooling-storage-check")
+            stream.flush()
+            stream.seek(0)
+            if stream.read() != b"tooling-storage-check":
+                raise OSError("Readback failed.")
+        result["writable"] = True
+        result["status"] = "ok"
+    except (DjangoValidationError, OSError, ValueError, RuntimeError):
+        if not result["readable"]:
+            result["status"] = "inaccessible"
+    return result
+
+
+class SettingsStorageTestView(SettingsView):
+    permission_action_map = {"POST": "edit", "OPTIONS": "edit"}
+    http_method_names = ["post", "options"]
+
+    def post(self, request):
+        serializer = SettingsSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        obj = ToolingSettings.objects.get(pk=1)
+        return Response({
+            "design": probe_storage(serializer.validated_data.get("design_root", obj.design_root), "TOOLING_DESIGN_MOUNT"),
+            "images": probe_storage(serializer.validated_data.get("image_root", obj.image_root), "TOOLING_IMAGE_MOUNT"),
+        })

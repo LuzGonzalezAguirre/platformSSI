@@ -1,7 +1,10 @@
 from unittest.mock import patch
 from django.test import SimpleTestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
-from apps.tooling.views import BusinessUnitsView, PartNumbersView, SettingsView
+from apps.tooling.views import BusinessUnitsView, PartNumbersView, SettingsView, SettingsPreviewView, SettingsStorageTestView, probe_storage
+import os
+import tempfile
+from pathlib import Path
 
 
 class FakeUser:
@@ -35,3 +38,20 @@ class CatalogAPITests(SimpleTestCase):
         force_authenticate(request, user=user)
         self.assertEqual(SettingsView.as_view()(request).status_code, 403)
         permission_mock.assert_called_with(user, "administration", "edit")
+
+    @patch("apps.permissions.drf.PermissionService.has_permission", return_value=False)
+    def test_settings_actions_forbidden(self, permission_mock):
+        for view in (SettingsPreviewView, SettingsStorageTestView):
+            request = self.factory.post("/", {}, format="json")
+            user = FakeUser()
+            force_authenticate(request, user=user)
+            self.assertEqual(view.as_view()(request).status_code, 403)
+            permission_mock.assert_called_with(user, "administration", "edit")
+
+    def test_storage_probe_and_cleanup(self):
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as outside:
+            with patch.dict(os.environ, {"TOOLING_DESIGN_MOUNT": root}):
+                self.assertEqual(probe_storage(root, "TOOLING_DESIGN_MOUNT")["status"], "ok")
+                self.assertEqual(list(Path(root).iterdir()), [])
+                self.assertEqual(probe_storage(outside, "TOOLING_DESIGN_MOUNT")["status"], "inaccessible")
+                self.assertEqual(probe_storage("", "TOOLING_DESIGN_MOUNT")["status"], "unconfigured")

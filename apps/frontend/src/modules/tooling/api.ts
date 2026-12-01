@@ -29,7 +29,14 @@ export interface Page<T> {count: number; next: string | null; previous: string |
 export interface Summary {total: number; active: number; inactive: number}
 export interface Upload {file: File; path: string}
 export interface ActivityEvent {id:number; action:string; actor_name:string; details:Record<string,unknown>; created_at:string}
+export interface ToolingSettings {code_template:string;revision_template:string;design_root:string;image_root:string;next_sequence:string;updated_at:string}
+export type SettingsInput = Pick<ToolingSettings,"code_template"|"revision_template"|"design_root"|"image_root">;
+export interface StorageCheck {configured:boolean;readable:boolean;writable:boolean;status:"ok"|"unconfigured"|"inaccessible"|"write_failed"}
 export const toolingApi = {
+  settings: () => apiClient.get<ToolingSettings>(`${base}/settings/`).then(r=>r.data),
+  saveSettings: (data:SettingsInput) => apiClient.patch<ToolingSettings>(`${base}/settings/`,data).then(r=>r.data),
+  settingsPreview: (data:Pick<SettingsInput,"code_template"|"revision_template">) => apiClient.post<{full_name:string;next_sequence:string}>(`${base}/settings/preview/`,data).then(r=>r.data),
+  storageTest: (data:Pick<SettingsInput,"design_root"|"image_root">) => apiClient.post<{design:StorageCheck;images:StorageCheck}>(`${base}/settings/storage-test/`,data).then(r=>r.data),
   update: (id:number, data:{name:string;description:string;applications:ApplicationInput[]}) => apiClient.put(`${base}/fixtures/${id}/edit/`,data).then(r=>r.data),
   activation: (id:number,is_active:boolean) => apiClient.post(`${base}/fixtures/${id}/activation/`,{is_active}).then(r=>r.data),
   removeImage: (id:number,image:number) => apiClient.post(`${base}/fixtures/${id}/images/${image}/remove/`,{}).then(r=>r.data),

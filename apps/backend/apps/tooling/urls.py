@@ -18,5 +18,7 @@ urlpatterns = [
     path("catalog/business-units/", views.BusinessUnitsView.as_view()),
     path("catalog/part-numbers/", views.PartNumbersView.as_view()),
     path("naming-preview/", views.NamingPreviewView.as_view()),
+    path("settings/preview/", views.SettingsPreviewView.as_view()),
+    path("settings/storage-test/", views.SettingsStorageTestView.as_view()),
     path("settings/", views.SettingsView.as_view()),
 ]

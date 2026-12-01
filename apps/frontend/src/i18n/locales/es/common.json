@@ -1,5 +1,6 @@
 {
   "tooling": {
+    "settings": {"title":"Tooling Settings","subtitle":"Nomenclatura y almacenamiento privado","naming":"Configuración de nomenclatura","namingHint":"Configura las constantes y la variable automática de consecutivo o revisión.","code_template":"Código de fixtura","revision_template":"Etiqueta de revisión","advanced":"Avanzado","template":"Plantilla","prefix":"Prefijo","suffix":"Sufijo","digits":"Dígitos","preview":"Vista previa","nextSequence":"Siguiente consecutivo","previewHint":"Vista previa únicamente: el consecutivo se reserva al registrar una fixtura.","invalidTemplate":"Plantilla inválida o código duplicado. Usa una variable y caracteres válidos para nombres de archivo.","storage":"Configuración de almacenamiento","storageHint":"Utiliza directorios existentes dentro de los montajes privados del entorno. El administrador del servidor debe montar primero las carpetas de red.","designRoot":"Ubicación de archivos de diseño","imageRoot":"Ubicación de imágenes de referencia","diagnostics":"Diagnóstico de almacenamiento","test":"Probar conexión","notTested":"Sin probar","status_ok":"Lectura/escritura correcta","status_unconfigured":"Sin configurar","status_inaccessible":"Inaccesible o fuera del montaje permitido","status_write_failed":"Falló escritura o lectura de prueba","read":"Lectura","write":"Escritura","historicalHint":"Cambiar rutas no mueve archivos históricos. Conserva el acceso al almacenamiento anterior. Las fixturas existentes mantienen su nomenclatura original.","discard":"Descartar cambios","save":"Guardar configuración","saved":"Configuración guardada.","loadError":"No se pudo cargar la configuración.","saveError":"No se pudo guardar. Revisa la nomenclatura y las rutas permitidas.","testError":"No se pudo probar el almacenamiento."},
     "eventDate": "Fecha / hora",
     "eventAction": "Acción",
     "eventSummary": "Resumen",
@@ -213,6 +214,7 @@
       "operationalPanel": "Tablero"
     },
     "items": {
+      "toolingSettings": "Tooling Settings",
       "toolingCatalog": "Catálogo de fixturas",
       "operationalPanel": "Vista General",
       "productionOpsDaily": "Reporte Diario Ops",

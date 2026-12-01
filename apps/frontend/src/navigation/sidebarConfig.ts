@@ -306,6 +306,13 @@ export const sidebarConfig: NavSection[] = [
 
       },
       {
+        id: "administration.tooling",
+        labelKey: "nav.items.toolingSettings",
+        path: "/settings/tooling",
+        icon: "Settings2",
+        requiredAction: "edit",
+      },
+      {
         id: "administration.audit",
         labelKey: "nav.items.adminAudit",
         path: "/settings/audit",
