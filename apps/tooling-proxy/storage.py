@@ -35,7 +35,6 @@ def probe(value):
     return result
 
 
-import hashlib
 import ntpath
 import re
 import shutil
@@ -57,7 +56,7 @@ def relative_parts(value):
         raise ValueError("Invalid path")
     parts = value.split("/")
     for part in parts:
-        if (not part or part in {".", "..", MARKER} or part.endswith((" ", ".")) or
+        if (not part or part.casefold() in {".", "..", MARKER} or part.endswith((" ", ".")) or
                 re.search(r'[<>:"|?*\x00-\x1f]', part) or
                 part.split(".")[0].upper() in RESERVED):
             raise ValueError("Invalid path")
@@ -100,7 +99,10 @@ def owned_revision(root, relative, operation):
     if len(relative_parts(relative)) != 2:
         raise ValueError("Expected fixture/revision")
     target = safe_path(root, relative)
-    if (target / MARKER).read_text(encoding="ascii") != operation:
+    marker = target / MARKER
+    if marker.is_symlink() or getattr(marker.lstat(), "st_file_attributes", 0) & 0x400:
+        raise ValueError("Invalid revision marker")
+    if marker.read_text(encoding="ascii") != operation:
         raise ValueError("Operation does not own revision")
     return target
 

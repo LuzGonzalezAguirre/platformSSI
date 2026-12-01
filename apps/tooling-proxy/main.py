@@ -113,6 +113,11 @@ async def upload_file(request: Request, kind: str, root: str, relative: str, ope
 @app.get("/storage/file", dependencies=[Depends(verify)])
 def download_file(kind: str, root: str, relative: str):
     try:
+        parts = relative_parts(relative)
+        if kind == "design" and len(parts) < 3:
+            raise ValueError("Invalid revision file")
+        if kind == "images" and (len(parts) != 2 or not re.fullmatch(r"[0-9a-f]{32}\.(jpg|png|webp|gif)", parts[-1])):
+            raise ValueError("Invalid image file")
         target = safe_path(gateway_root(kind, root), relative)
         if not target.is_file():
             raise FileNotFoundError()

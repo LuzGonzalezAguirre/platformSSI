@@ -5,7 +5,6 @@ import ntpath
 import shutil
 import tempfile
 import uuid
-from pathlib import Path
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from .storage import allowed_root, private_path, copy_and_hash, relative_file_path
@@ -61,11 +60,19 @@ def write_file(root, kind, relative, source, operation=""):
     relative = str(relative_file_path(relative))
     if not is_network(root):
         return copy_and_hash(source, local_path(root, kind, relative))
+    # Hash the original stream before transfer; verify the receipt, including empty files.
+    position = source.tell()
+    expected = hashlib.sha256()
+    expected_size = 0
+    for chunk in iter(lambda: source.read(1024*1024), b""):
+        expected.update(chunk)
+        expected_size += len(chunk)
+    source.seek(position)
     with transfer_request("PUT", "/storage/file", params={"kind":kind,"root":root,"relative":relative,"operation":operation}, data=source) as response:
         try:
             data = response.json()
             size, digest = data["size_bytes"], data["sha256"]
-            if not isinstance(size, int) or size < 0 or not isinstance(digest, str) or len(digest) != 64:
+            if type(size) is not int or size != expected_size or digest != expected.hexdigest():
                 raise ValueError("Invalid receipt")
             return size, digest
         except (ValueError, TypeError, KeyError) as exc:
@@ -95,8 +102,8 @@ def begin_snapshot(root, relative, cleanup_actions):
     def finish():
         try:
             operation_request("finish", root, relative, operation)
-        except OSError:
-            logger.warning("Network revision marker needs reconciliation")
+        except Exception:
+            logger.exception("Network revision marker needs reconciliation")
     transaction.on_commit(finish)
     return operation
 

@@ -186,16 +186,16 @@ class SettingsPreviewView(SettingsView):
                          "next_sequence": str(number), "is_reserved": False})
 
 
-def probe_storage(value, env):
+def probe_storage(value, env, network_result=None):
     result = {"configured": bool(value), "readable": False, "writable": False, "status": "unconfigured"}
     if not value:
         return result
     if is_network(value):
         try:
-            entry = network_diagnostics()["design" if env == "TOOLING_DESIGN_MOUNT" else "images"]
+            entry = (network_result if network_result is not None else network_diagnostics())["design" if env == "TOOLING_DESIGN_MOUNT" else "images"]
             if root_key(entry["path"]) == root_key(value):
                 return {k: entry[k] for k in result}
-        except StorageProxyUnavailable:
+        except (StorageProxyUnavailable, KeyError):
             pass
         result["status"] = "inaccessible"
         return result
@@ -228,9 +228,17 @@ class SettingsStorageTestView(SettingsView):
         serializer = SettingsSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         obj = ToolingSettings.objects.get(pk=1)
+        design = serializer.validated_data.get("design_root", obj.design_root)
+        images = serializer.validated_data.get("image_root", obj.image_root)
+        network = None
+        if is_network(design) or is_network(images):
+            try:
+                network = network_diagnostics()
+            except StorageProxyUnavailable:
+                network = {}
         return Response({
-            "design": probe_storage(serializer.validated_data.get("design_root", obj.design_root), "TOOLING_DESIGN_MOUNT"),
-            "images": probe_storage(serializer.validated_data.get("image_root", obj.image_root), "TOOLING_IMAGE_MOUNT"),
+            "design": probe_storage(design, "TOOLING_DESIGN_MOUNT", network),
+            "images": probe_storage(images, "TOOLING_IMAGE_MOUNT", network),
         })
 
 
