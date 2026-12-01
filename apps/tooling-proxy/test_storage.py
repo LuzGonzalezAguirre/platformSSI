@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from storage import (probe, safe_path, checked_root, begin_revision, finish_revision, exclusive_upload, MARKER)
+from storage import (probe, safe_path, checked_root, begin_revision, finish_revision, exclusive_upload, MARKER, valid_image_path)
 
 class StorageTests(unittest.TestCase):
     def test_read_write_cleanup(self):
@@ -15,6 +15,13 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(probe("")["status"], "unconfigured")
 
 class TransferTests(unittest.TestCase):
+    def test_image_paths(self):
+        for ext in ("jpg", "png", "webp", "gif"):
+            self.assertTrue(valid_image_path(["fix_SSI_001", "a"*32+"."+ext]))
+        self.assertFalse(valid_image_path(["fix_SSI_001", "a"*32+".exe"]))
+        self.assertFalse(valid_image_path(["fix_SSI_001", "a"*32+"Xpng"]))
+        self.assertFalse(valid_image_path(["fix_SSI_001", "sub", "a"*32+".png"]))
+
     def test_paths_stay_inside_root(self):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as outside:
             root = Path(root)

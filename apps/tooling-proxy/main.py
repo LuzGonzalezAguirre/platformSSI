@@ -1,7 +1,6 @@
 """Private Windows storage gateway. Only configured roots are accessible."""
 import os
 import hashlib
-import re
 import secrets
 from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException, Request
@@ -10,7 +9,7 @@ from pydantic import BaseModel
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from storage import (probe, checked_root, safe_path, begin_revision, finish_revision,
-                     owned_revision, exclusive_upload, relative_parts)
+                     owned_revision, exclusive_upload, relative_parts, valid_image_path)
 
 load_dotenv(Path(__file__).with_name(".env"))
 TOKEN = os.environ.get("TOOLING_PROXY_TOKEN", "")
@@ -97,7 +96,7 @@ async def upload_file(request: Request, kind: str, root: str, relative: str, ope
             if len(parts) < 3:
                 raise ValueError("Invalid revision file")
             owned_revision(base, "/".join(parts[:2]), operation)
-        elif len(parts) != 2 or not re.fullmatch(r"[0-9a-f]{32}\\.(jpg|png|webp|gif)", parts[-1]):
+        elif not valid_image_path(parts):
             raise ValueError("Invalid image file")
         digest = hashlib.sha256()
         size = 0
@@ -116,7 +115,7 @@ def download_file(kind: str, root: str, relative: str):
         parts = relative_parts(relative)
         if kind == "design" and len(parts) < 3:
             raise ValueError("Invalid revision file")
-        if kind == "images" and (len(parts) != 2 or not re.fullmatch(r"[0-9a-f]{32}\.(jpg|png|webp|gif)", parts[-1])):
+        if kind == "images" and not valid_image_path(parts):
             raise ValueError("Invalid image file")
         target = safe_path(gateway_root(kind, root), relative)
         if not target.is_file():

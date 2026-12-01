@@ -123,3 +123,7 @@ def exclusive_upload(target):
             stream.close()
             target.unlink(missing_ok=True)
             raise
+
+
+def valid_image_path(parts):
+    return len(parts) == 2 and re.fullmatch(r"[0-9a-f]{32}\.(jpg|png|webp|gif)", parts[-1]) is not None
