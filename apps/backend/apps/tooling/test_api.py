@@ -55,3 +55,28 @@ class CatalogAPITests(SimpleTestCase):
                 self.assertEqual(list(Path(root).iterdir()), [])
                 self.assertEqual(probe_storage(outside, "TOOLING_DESIGN_MOUNT")["status"], "inaccessible")
                 self.assertEqual(probe_storage("", "TOOLING_DESIGN_MOUNT")["status"], "unconfigured")
+
+
+    @patch("apps.permissions.drf.PermissionService.has_permission", return_value=False)
+    def test_network_diagnostics_forbidden(self, permission_mock):
+        from apps.tooling.views import SettingsNetworkTestView
+        request = self.factory.post("/", {}, format="json")
+        force_authenticate(request, user=FakeUser())
+        self.assertEqual(SettingsNetworkTestView.as_view()(request).status_code, 403)
+
+    @patch("apps.permissions.drf.PermissionService.has_permission", return_value=True)
+    @patch("apps.tooling.proxy_client.network_diagnostics", return_value={"design": {"status": "ok"}, "images": {"status": "ok"}})
+    def test_network_diagnostics(self, diagnostic_mock, permission_mock):
+        from apps.tooling.views import SettingsNetworkTestView
+        request = self.factory.post("/", {}, format="json")
+        force_authenticate(request, user=FakeUser())
+        response = SettingsNetworkTestView.as_view()(request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["design"]["status"], "ok")
+        diagnostic_mock.assert_called_once_with()
+
+    def test_proxy_unconfigured(self):
+        from apps.tooling.proxy_client import network_diagnostics, StorageProxyUnavailable
+        with patch.dict(os.environ, {"TOOLING_PROXY_URL": "", "TOOLING_PROXY_TOKEN": ""}):
+            with self.assertRaises(StorageProxyUnavailable):
+                network_diagnostics()

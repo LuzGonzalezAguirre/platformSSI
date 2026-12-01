@@ -221,3 +221,12 @@ class SettingsStorageTestView(SettingsView):
             "design": probe_storage(serializer.validated_data.get("design_root", obj.design_root), "TOOLING_DESIGN_MOUNT"),
             "images": probe_storage(serializer.validated_data.get("image_root", obj.image_root), "TOOLING_IMAGE_MOUNT"),
         })
+
+
+class SettingsNetworkTestView(SettingsView):
+    permission_action_map = {"POST": "edit", "OPTIONS": "edit"}
+    http_method_names = ["post", "options"]
+
+    def post(self, request):
+        from .proxy_client import network_diagnostics
+        return Response(network_diagnostics())

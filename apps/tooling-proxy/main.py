@@ -32,3 +32,8 @@ def health():
 @app.get("/storage/diagnostics", dependencies=[Depends(verify)])
 def diagnostics():
     return {key: probe(value) for key, value in ROOTS.items()}
+
+
+@app.get("/storage/network-diagnostics", dependencies=[Depends(verify)])
+def network_diagnostics():
+    return {key: {"path": value, **probe(value)} for key, value in ROOTS.items()}

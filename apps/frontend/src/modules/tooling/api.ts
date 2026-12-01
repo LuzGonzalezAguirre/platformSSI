@@ -32,7 +32,9 @@ export interface ActivityEvent {id:number; action:string; actor_name:string; det
 export interface ToolingSettings {code_template:string;revision_template:string;design_root:string;image_root:string;next_sequence:string;updated_at:string}
 export type SettingsInput = Pick<ToolingSettings,"code_template"|"revision_template"|"design_root"|"image_root">;
 export interface StorageCheck {configured:boolean;readable:boolean;writable:boolean;status:"ok"|"unconfigured"|"inaccessible"|"write_failed"}
+export type NetworkStorageCheck = StorageCheck & {path:string};
 export const toolingApi = {
+  networkTest: () => apiClient.post<{design:NetworkStorageCheck;images:NetworkStorageCheck}>(`${base}/settings/network-test/`,{}).then(r=>r.data),
   settings: () => apiClient.get<ToolingSettings>(`${base}/settings/`).then(r=>r.data),
   saveSettings: (data:SettingsInput) => apiClient.patch<ToolingSettings>(`${base}/settings/`,data).then(r=>r.data),
   settingsPreview: (data:Pick<SettingsInput,"code_template"|"revision_template">) => apiClient.post<{full_name:string;next_sequence:string}>(`${base}/settings/preview/`,data).then(r=>r.data),
