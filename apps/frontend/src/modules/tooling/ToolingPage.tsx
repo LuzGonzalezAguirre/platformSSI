@@ -87,15 +87,46 @@ function FixtureCard({fixture,onOpen}:{fixture:Fixture;onOpen:()=>void}) {
 }
 
 function ActivityHistory({id,refresh}:{id:number;refresh:number}){
-  const {t}=useTranslation();const l=(k:string)=>t("tooling."+k);
-  const [open,setOpen]=useState(false);const [page,setPage]=useState(1);const [events,setEvents]=useState<ActivityEvent[]>([]);const [next,setNext]=useState(false);const [loading,setLoading]=useState(false);const [error,setError]=useState(false);const [retry,setRetry]=useState(0);
-  useEffect(()=>{if(!open)return;let live=true;setLoading(true);setError(false);toolingApi.activity(id,page).then(r=>{if(live){setEvents(r.results);setNext(!!r.next);}}).catch(()=>{if(live)setError(true);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[id,page,open,refresh,retry]);
-  const value=(v:unknown):string=>{if(v===null||v===undefined||v==="")return "—";if(typeof v==="boolean")return l(v?"yes":"no");if(Array.isArray(v))return v.length?v.map(value).join(" · "):"—";if(typeof v==="object")return Object.entries(v as Record<string,unknown>).map(([k,x])=>t("tooling.auditFields."+k,{defaultValue:k})+": "+value(x)).join("; ");return String(v);};
-  return <details className="tl-card tl-disclosure" onToggle={e=>setOpen(e.currentTarget.open)}><summary><History size={17}/><strong>{l("activityHistory")}</strong><ChevronDown className="tl-disclosure-chevron" size={17}/></summary><div className="tl-disclosure-body">
-    {loading?<small>{l("loading")}</small>:error?<p role="alert" className="tl-error">{l("error")} <button onClick={()=>setRetry(n=>n+1)}>{l("retry")}</button></p>:!events.length?<small>{l("noActivity")}</small>:events.map(event=><article className="tl-event" key={event.id}><div className="tl-row tl-wrap"><strong>{t("tooling.actions."+event.action,{defaultValue:event.action})}</strong><small>{fmt(event.created_at)}</small></div><small>{event.actor_name}</small>{Object.keys(event.details||{}).length>0&&<details className="tl-event-details"><summary>{l("changeDetails")}</summary>{Object.entries(event.details).map(([k,v])=><div key={k} className="tl-event-field"><strong>{t("tooling.auditFields."+k,{defaultValue:k})}</strong><span>{value(v)}</span></div>)}</details>}</article>)}
-    <div className="tl-row tl-end"><button disabled={page===1||loading} onClick={()=>setPage(n=>n-1)}>{l("previous")}</button><small>{l("page")} {page}</small><button disabled={!next||loading} onClick={()=>setPage(n=>n+1)}>{l("next")}</button></div>
+  const {t,i18n}=useTranslation();const l=(k:string)=>t("tooling."+k);
+  const [open,setOpen]=useState(false);const [page,setPage]=useState(1);const [events,setEvents]=useState<ActivityEvent[]>([]);const [next,setNext]=useState(false);const [count,setCount]=useState<number|null>(null);const [loading,setLoading]=useState(false);const [error,setError]=useState(false);const [retry,setRetry]=useState(0);const [expanded,setExpanded]=useState<number|null>(null);
+  useEffect(()=>{if(!open)return;let live=true;setLoading(true);setError(false);toolingApi.activity(id,page).then(r=>{if(live){setEvents(r.results);setCount(r.count);setNext(!!r.next);}}).catch(()=>{if(live)setError(true);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[id,page,open,refresh,retry]);
+  const object=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
+  const field=(k:string)=>t("tooling.auditFields."+k,{defaultValue:k});
+  const value=(v:unknown):string=>{if(v===null||v===undefined||v==="")return "—";if(typeof v==="boolean")return l(v?"yes":"no");if(Array.isArray(v))return v.length?v.map(value).join(" · "):"—";if(typeof v==="object")return Object.entries(v as Record<string,unknown>).map(([k,x])=>field(k)+": "+value(x)).join("; ");return String(v);};
+  const same=(a:unknown,b:unknown):boolean=>{if(a===b)return true;if(Array.isArray(a)&&Array.isArray(b))return a.length===b.length&&a.every((x,i)=>same(x,b[i]));if(a&&b&&typeof a==="object"&&typeof b==="object"&&!Array.isArray(a)&&!Array.isArray(b)){const x=object(a),y=object(b);return Object.keys(x).length===Object.keys(y).length&&Object.keys(x).every(k=>Object.prototype.hasOwnProperty.call(y,k)&&same(x[k],y[k]));}return false;};
+  const changes=(d:Record<string,unknown>)=>{const before=object(d.before),after=object(d.after);return Array.from(new Set([...Object.keys(before),...Object.keys(after)])).filter(k=>!same(before[k],after[k])).map(k=>({key:k,before:before[k],after:after[k]}));};
+  const numberOf=(x:unknown)=>Array.isArray(x)?x.length:0;
+  function summary(event:ActivityEvent){
+    const d=event.details||{}, rev=typeof d.revision==="string"?d.revision:"";
+    switch(event.action){
+      case "CREATED":return [rev,t("tooling.filesUploaded",{count:numberOf(d.uploaded)})].filter(Boolean).join(" · ");
+      case "REVISION_CREATED":return [rev,typeof d.reason==="string"?d.reason:""].filter(Boolean).join(" · ");
+      case "FILE_DOWNLOADED":return [rev,value(d.download_name||d.file)].filter(Boolean).join(" · ");
+      case "REVISION_DOWNLOADED":return [rev,String(d.format||"ZIP").toUpperCase()].filter(Boolean).join(" · ");
+      case "IMAGES_ADDED":return t("tooling.imagesAddedCount",{count:numberOf(d.images)});
+      case "IMAGE_REMOVED":return value(d.name);
+      case "METADATA_UPDATED":return changes(d).map(c=>field(c.key)).join(", ")||"—";
+      case "DEACTIVATED":return l("active")+" → "+l("inactive");
+      case "REACTIVATED":return l("inactive")+" → "+l("active");
+      default:return "—";
+    }
+  }
+  function eventDetails(event:ActivityEvent){
+    const d=event.details||{};
+    if(event.action==="METADATA_UPDATED"){
+      const rows=changes(d);
+      return rows.length?<div className="tl-audit-compare"><div className="tl-audit-compare-head"><small>{l("changedField")}</small><small>{field("before")}</small><small>{field("after")}</small></div>{rows.map(row=><div className="tl-audit-compare-row" key={row.key}><strong>{field(row.key)}</strong><span>{value(row.before)}</span><span>{value(row.after)}</span></div>)}</div>:<small>{l("noChangedFields")}</small>;
+    }
+    return <div className="tl-audit-fields">{Object.entries(d).map(([k,v])=><div className="tl-event-field" key={k}><strong>{field(k)}</strong><span>{value(v)}</span></div>)}</div>;
+  }
+  const date=(d:string)=>new Date(d).toLocaleString(i18n.language,{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
+  return <details className="tl-card tl-disclosure tl-activity" onToggle={e=>{if(e.target===e.currentTarget)setOpen(e.currentTarget.open);}}><summary><History size={17}/><strong>{l("activityHistory")}</strong>{count!==null&&<small>{count}</small>}<ChevronDown className="tl-disclosure-chevron" size={17}/></summary><div className="tl-disclosure-body">
+    {loading?<small>{l("loading")}</small>:error?<p role="alert" className="tl-error">{l("error")} <button onClick={()=>setRetry(n=>n+1)}>{l("retry")}</button></p>:!events.length?<small>{l("noActivity")}</small>:<div className="tl-audit-scroll"><table className="tl-audit-table"><thead><tr><th>{l("eventDate")}</th><th>{l("eventAction")}</th><th>{l("eventSummary")}</th><th>{l("eventUser")}</th><th aria-label={l("changeDetails")}/></tr></thead><tbody>{events.map(event=>{const hasDetails=Object.keys(event.details||{}).length>0;const show=expanded===event.id;const label=t("tooling.actions."+event.action,{defaultValue:event.action});const tone=event.action==="DEACTIVATED"||event.action==="IMAGE_REMOVED"?"removed":event.action==="CREATED"||event.action==="REVISION_CREATED"||event.action==="REACTIVATED"?"positive":"neutral";return <ActivityRows key={event.id} row={<tr><td className="tl-audit-date">{date(event.created_at)}</td><td><span className={"tl-audit-action "+tone}>{label}</span></td><td className="tl-audit-summary"><span title={summary(event)}>{summary(event)}</span></td><td className="tl-audit-user">{event.actor_name||"—"}</td><td className="tl-audit-toggle">{hasDetails&&<button type="button" className="tl-icon" aria-expanded={show} aria-label={l("changeDetails")+" · "+label} onClick={()=>setExpanded(show?null:event.id)}><ChevronDown className={show?"tl-audit-rotated":""} size={15}/></button>}</td></tr>} detail={show&&hasDetails?<tr className="tl-audit-expanded"><td colSpan={5}>{eventDetails(event)}</td></tr>:null}/>;})}</tbody></table></div>}
+    {count!==null&&count>0&&(page>1||next)&&<div className="tl-row tl-end tl-audit-pagination"><button disabled={page===1||loading} onClick={()=>{setExpanded(null);setPage(n=>n-1);}} aria-label={l("previous")}><ChevronLeft size={15}/></button><small>{l("page")} {page}</small><button disabled={!next||loading} onClick={()=>{setExpanded(null);setPage(n=>n+1);}} aria-label={l("next")}><ChevronRight size={15}/></button></div>}
   </div></details>;
 }
+
+function ActivityRows({row,detail}:{row:React.ReactNode;detail:React.ReactNode}){return <>{row}{detail}</>;}
 
 function ImageViewer({fixture,images,initial,close}:{fixture:number;images:RefImage[];initial:number;close:()=>void}){
   const {t}=useTranslation();const l=(k:string)=>t("tooling."+k);const [index,setIndex]=useState(initial);const dialog=useRef<HTMLDialogElement>(null);

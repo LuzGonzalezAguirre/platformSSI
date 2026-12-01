@@ -1,5 +1,15 @@
 {
   "tooling": {
+    "eventDate": "Date / time",
+    "eventAction": "Action",
+    "eventSummary": "Summary",
+    "eventUser": "User",
+    "changedField": "Field",
+    "noChangedFields": "No changed fields recorded.",
+    "filesUploaded_one": "{{count}} file uploaded",
+    "filesUploaded_other": "{{count}} files uploaded",
+    "imagesAddedCount_one": "{{count}} image added",
+    "imagesAddedCount_other": "{{count}} images added",
     "editFixture": "Edit fixture",
     "saveChanges": "Save changes",
     "fixtureUpdated": "Fixture information updated.",

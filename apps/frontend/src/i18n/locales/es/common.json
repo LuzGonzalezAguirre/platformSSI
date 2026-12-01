@@ -1,5 +1,15 @@
 {
   "tooling": {
+    "eventDate": "Fecha / hora",
+    "eventAction": "Acción",
+    "eventSummary": "Resumen",
+    "eventUser": "Usuario",
+    "changedField": "Campo",
+    "noChangedFields": "No se registraron campos modificados.",
+    "filesUploaded_one": "{{count}} archivo cargado",
+    "filesUploaded_other": "{{count}} archivos cargados",
+    "imagesAddedCount_one": "{{count}} imagen agregada",
+    "imagesAddedCount_other": "{{count}} imágenes agregadas",
     "editFixture": "Editar fixtura",
     "saveChanges": "Guardar cambios",
     "fixtureUpdated": "Información de fixtura actualizada.",
