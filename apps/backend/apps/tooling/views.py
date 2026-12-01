@@ -19,6 +19,8 @@ from .serializers import (FixtureSerializer, FixtureDetailSerializer, ActivitySe
                           SettingsSerializer, ActivationSerializer)
 from .services import set_fixture_active, record_activity
 from .storage import allowed_root
+from .storage_adapter import is_network, configured_root, root_key
+from .proxy_client import network_diagnostics, StorageProxyUnavailable
 
 
 class ToolingView(APIView):
@@ -150,7 +152,7 @@ class SettingsView(ToolingView):
                 raise DjangoValidationError("Generated code already exists.")
             for field, env in (("design_root", "TOOLING_DESIGN_MOUNT"), ("image_root", "TOOLING_IMAGE_MOUNT")):
                 if values[field] and (field in serializer.validated_data or not before[field]):
-                    values[field] = str(allowed_root(values[field], env))
+                    values[field] = configured_root(values[field], "design" if field == "design_root" else "images")
         except (DjangoValidationError, OSError) as exc:
             raise ValidationError({"detail": "Invalid naming or inaccessible permitted storage root."}) from exc
         changes = {key: {"before": before[key], "after": value} for key, value in values.items() if value != before[key]}
@@ -187,6 +189,15 @@ class SettingsPreviewView(SettingsView):
 def probe_storage(value, env):
     result = {"configured": bool(value), "readable": False, "writable": False, "status": "unconfigured"}
     if not value:
+        return result
+    if is_network(value):
+        try:
+            entry = network_diagnostics()["design" if env == "TOOLING_DESIGN_MOUNT" else "images"]
+            if root_key(entry["path"]) == root_key(value):
+                return {k: entry[k] for k in result}
+        except StorageProxyUnavailable:
+            pass
+        result["status"] = "inaccessible"
         return result
     try:
         root = allowed_root(value, env)

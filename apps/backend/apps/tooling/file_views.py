@@ -1,5 +1,6 @@
 """Authenticated private downloads and fixture-level reference images."""
 import logging
+import shutil
 import tempfile
 import uuid
 import zipfile
@@ -16,7 +17,8 @@ from rest_framework.response import Response
 
 from .models import Fixture, FixtureRevision, RevisionFile, ReferenceImage, ToolingSettings
 from .services import record_activity
-from .storage import allowed_root, private_path, copy_and_hash, relative_file_path
+from .storage import relative_file_path
+from .storage_adapter import configured_root, open_file, write_file, local_path, is_network
 from .serializers import ImageSerializer
 from .views import ToolingView
 
@@ -69,9 +71,8 @@ def storage_error():
     return APIException("Private storage operation failed.")
 
 
-def revision_file_path(revision, file):
-    root = allowed_root(revision.storage_root, "TOOLING_DESIGN_MOUNT")
-    return private_path(root, f"{revision.relative_directory}/{file.relative_path}")
+def revision_file_stream(revision, file):
+    return open_file(revision.storage_root, "design", f"{revision.relative_directory}/{file.relative_path}", file.size_bytes, file.sha256)
 
 
 class RevisionFileDownloadView(ToolingView):
@@ -85,7 +86,7 @@ class RevisionFileDownloadView(ToolingView):
         file = get_object_or_404(RevisionFile, pk=file_id, revision=revision)
         stream = None
         try:
-            stream = revision_file_path(revision, file).open("rb")
+            stream = revision_file_stream(revision, file)
             filename = individual_download_name(fixture.code, revision.label, file.relative_path)
             record_activity(actor=request.user, fixture=fixture, action="FILE_DOWNLOADED",
                             details={"revision": revision.label, "file": file.relative_path, "download_name": filename})
@@ -113,7 +114,8 @@ class RevisionZipDownloadView(ToolingView):
             with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
                 for file in revision.files.order_by("pk"):
                     relative = str(relative_file_path(file.relative_path))
-                    archive.write(revision_file_path(revision, file), arcname=relative)
+                    with revision_file_stream(revision, file) as source, archive.open(relative, "w", force_zip64=True) as target:
+                        shutil.copyfileobj(source, target, 1024*1024)
             stream.seek(0)
             record_activity(actor=request.user, fixture=fixture, action="REVISION_DOWNLOADED",
                             details={"revision": revision.label, "format": "zip"})
@@ -142,12 +144,12 @@ class ReferenceImagesView(ToolingView):
                 fixture = get_object_or_404(Fixture.objects.select_for_update(), pk=fixture_id)
                 ensure_active(fixture)
                 settings = ToolingSettings.objects.get(pk=1)
-                root = allowed_root(settings.image_root, "TOOLING_IMAGE_MOUNT")
+                root = configured_root(settings.image_root, "images")
                 for upload, extension in validated:
                     relative = f"{fixture.code}/{uuid.uuid4().hex}{extension}"
-                    target = private_path(root, relative)
-                    size, digest = copy_and_hash(upload, target)
-                    created_paths.append(target)
+                    size, digest = write_file(root, "images", relative, upload)
+                    if not is_network(root):
+                        created_paths.append(local_path(root, "images", relative))
                     images.append(ReferenceImage.objects.create(
                         fixture=fixture, storage_root=str(root), relative_path=relative,
                         original_name=upload.name, sha256=digest, size_bytes=size, uploaded_by=request.user,
@@ -173,12 +175,11 @@ class ReferenceImageContentView(ToolingView):
     def get(self, request, fixture_id, image_id):
         image = get_object_or_404(ReferenceImage, fixture_id=fixture_id, pk=image_id, is_active=True)
         try:
-            root = allowed_root(image.storage_root, "TOOLING_IMAGE_MOUNT")
-            path = private_path(root, image.relative_path)
+            path = Path(image.relative_path)
             mime = IMAGE_CONTENT_TYPES.get(path.suffix.lower())
             if not mime:
                 raise ValidationError("Unsupported reference image.")
-            return private_response(path.open("rb"), path.name, mime, attachment=False)
+            return private_response(open_file(image.storage_root, "images", image.relative_path, image.size_bytes, image.sha256), path.name, mime, attachment=False)
         except (OSError, DjangoValidationError):
             raise storage_error() from None
 

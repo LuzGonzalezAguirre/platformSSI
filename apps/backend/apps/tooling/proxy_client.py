@@ -34,3 +34,20 @@ def network_diagnostics():
         return result
     except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
         raise StorageProxyUnavailable() from exc
+
+
+def transfer_request(method, endpoint, **kwargs):
+    url = os.environ.get("TOOLING_PROXY_URL", "").rstrip("/")
+    token = os.environ.get("TOOLING_PROXY_TOKEN", "")
+    if not url or not token:
+        raise OSError("Storage proxy is not configured")
+    try:
+        response = requests.request(method, url + endpoint,
+            headers={"Authorization": "Bearer " + token},
+            timeout=(5, 300), allow_redirects=False, **kwargs)
+        if response.status_code != 200:
+            response.close()
+            raise OSError("Storage proxy operation failed")
+        return response
+    except requests.RequestException as exc:
+        raise OSError("Storage proxy unavailable") from exc

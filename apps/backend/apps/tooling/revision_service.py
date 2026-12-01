@@ -7,7 +7,8 @@ from django.db import transaction
 from .models import Fixture, FixtureApplication, FixtureRevision, RevisionFile, ToolingSettings
 from .naming import revision_label
 from .services import allocate_fixture_identity, require_active, record_activity
-from .storage import allowed_root, private_path, relative_file_path, copy_and_hash
+from .storage import relative_file_path
+from .storage_adapter import configured_root, begin_snapshot, open_file, write_file, cleanup
 
 
 def checked_uploads(uploads):
@@ -23,10 +24,9 @@ def checked_uploads(uploads):
 
 def write_snapshot(*, fixture, number, reason, actor, uploads, previous, excluded, created_dirs):
     settings = ToolingSettings.objects.get(pk=1)
-    root = allowed_root(settings.design_root, "TOOLING_DESIGN_MOUNT")
+    root = configured_root(settings.design_root, "design")
     label = revision_label(fixture.revision_template, number)
     relative_directory = f"{fixture.code}/{fixture.code}_{label}"
-    directory = private_path(root, relative_directory)
     old_files = {f.path_key: f for f in previous.files.all()} if previous else {}
     excluded_keys = {str(relative_file_path(path)).casefold() for path in excluded}
     if not excluded_keys.issubset(old_files):
@@ -38,26 +38,21 @@ def write_snapshot(*, fixture, number, reason, actor, uploads, previous, exclude
         raise ValidationError("No design changes were supplied.")
     if not inherited and not uploads:
         raise ValidationError("At least one design file is required.")
-    directory.parent.mkdir(parents=True, exist_ok=True)
-    directory.mkdir(exist_ok=False)
-    created_dirs.append(directory)
+    operation = begin_snapshot(root, relative_directory, created_dirs)
     revision = FixtureRevision.objects.create(
         fixture=fixture, number=number, label=label, reason=reason,
         storage_root=str(root), relative_directory=relative_directory, created_by=actor,
     )
     if inherited:
-        previous_root = allowed_root(previous.storage_root, "TOOLING_DESIGN_MOUNT")
         for key, old in inherited.items():
-            source = private_path(previous_root, f"{previous.relative_directory}/{old.relative_path}")
-            target = private_path(directory, old.relative_path)
-            with source.open("rb") as stream:
-                size, digest = copy_and_hash(stream, target)
+            with open_file(previous.storage_root, "design", f"{previous.relative_directory}/{old.relative_path}", old.size_bytes, old.sha256) as stream:
+                size, digest = write_file(root, "design", f"{relative_directory}/{old.relative_path}", stream, operation)
             if size != old.size_bytes or digest != old.sha256:
                 raise ValidationError("Historical file integrity check failed.")
             RevisionFile.objects.create(revision=revision, relative_path=old.relative_path,
                                         path_key=key, size_bytes=size, sha256=digest)
     for key, (relative, upload) in uploads.items():
-        size, digest = copy_and_hash(upload, private_path(directory, relative))
+        size, digest = write_file(root, "design", f"{relative_directory}/{relative}", upload, operation)
         RevisionFile.objects.create(revision=revision, relative_path=relative, path_key=key,
                                     size_bytes=size, sha256=digest)
     record_activity(actor=actor, fixture=fixture, action="CREATED" if number == 1 else "REVISION_CREATED",
@@ -65,11 +60,6 @@ def write_snapshot(*, fixture, number, reason, actor, uploads, previous, exclude
                              "uploaded": sorted(path for path, _ in uploads.values()),
                              "excluded": sorted(excluded_keys)})
     return revision
-
-
-def cleanup(directories):
-    for directory in reversed(directories):
-        shutil.rmtree(directory, ignore_errors=True)
 
 
 def create_fixture(*, name, description, applications, actor, uploads):
