@@ -63,7 +63,7 @@ def picture(data):
         raise HTTPException(422, "Invalid base64 image")
     if not raw or len(raw) > 15 * 1024 * 1024:
         raise HTTPException(413, "Image size must be within 15 MB")
-    if not (raw.startswith(b"\\xff\\xd8\\xff") or raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n")):
+    if not (raw.startswith(b"\xff\xd8\xff") or raw.startswith(b"\x89PNG\r\n\x1a\n")):
         raise HTTPException(422, "Only JPEG or PNG images are supported")
     return raw
 
