@@ -23,7 +23,7 @@ class TransferTests(unittest.TestCase):
                     safe_path(root, invalid)
             with self.assertRaises(ValueError):
                 checked_root(str(root), outside)
-            self.assertEqual(safe_path(root, "fixture/revision/file.STL"), root / "fixture/revision/file.STL")
+            self.assertEqual(safe_path(root, "fixture/revision/file.STL"), root.resolve(strict=True) / "fixture/revision/file.STL")
 
     def test_no_overwrite_and_owner_only_rollback(self):
         with tempfile.TemporaryDirectory() as root:
