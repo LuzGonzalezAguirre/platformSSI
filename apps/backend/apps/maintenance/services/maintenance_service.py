@@ -150,7 +150,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_kpis(filter_ctx: FilterContext, *, global_mtbf: bool = False) -> dict:
-        cache_key = filter_ctx.cache_key("maint:kpis:v8:eaton:" + ("global" if global_mtbf else "scoped"))
+        cache_key = filter_ctx.cache_key("maint:kpis:v9:eaton_equipment:" + ("global" if global_mtbf else "scoped"))
         cached = cache.get(cache_key)
         if cached:
             return cached
@@ -179,7 +179,9 @@ class MaintenanceService:
             scoped_rows.extend(
                 _filter_rows_by_bu(response.get("by_workcenter", []), filter_ctx.bu)
             )
-            if "unplanned_by_workcenter" not in response:
+            if not isinstance(response.get("unplanned_by_workcenter"), list) or any(
+                "equipment_id" not in row for row in response["unplanned_by_workcenter"]
+            ):
                 raise RuntimeError(
                     "plex-proxyO requiere actualizarse para desglosar MTBF por BU"
                 )
