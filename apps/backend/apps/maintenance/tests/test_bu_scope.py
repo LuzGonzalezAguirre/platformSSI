@@ -80,6 +80,39 @@ class MaintenanceBUScopeViewTests(APITestCase):
         self.assertEqual(ctx.bu, ("VOLVO",))
 
 
+    @patch(
+        "apps.maintenance.views.overview_views.get_allowed_bu_for_user",
+        return_value=("VOLVO", "TULC"),
+    )
+    @patch(
+        "apps.maintenance.views.overview_views.MaintenanceService.get_kpis",
+        return_value={"data": {}},
+    )
+    def test_kpi_explicit_bu_uses_selected_scope(self, service, allowed):
+        response = self.client.get(
+            "/api/v1/maintenance/overview/kpis/"
+            "?start_date=2026-10-01&end_date=2026-10-02&bu=VOLVO"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(service.call_args.args[0].bu, ("VOLVO",))
+        self.assertFalse(service.call_args.kwargs["global_mtbf"])
+
+    @patch(
+        "apps.maintenance.views.overview_views.get_allowed_bu_for_user",
+        return_value=("VOLVO", "TULC"),
+    )
+    @patch(
+        "apps.maintenance.views.overview_views.MaintenanceService.get_kpis",
+        return_value={"data": {}},
+    )
+    def test_kpi_without_bu_uses_plant_scope(self, service, allowed):
+        response = self.client.get(
+            "/api/v1/maintenance/overview/kpis/"
+            "?start_date=2026-10-01&end_date=2026-10-02"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(service.call_args.kwargs["global_mtbf"])
+
 class MaintenanceBUScopeServiceTests(SimpleTestCase):
     def setUp(self):
         cache.clear()
@@ -152,39 +185,6 @@ class MaintenanceBUScopeServiceTests(SimpleTestCase):
         self.assertEqual(result["performance_pct"], 75.0)
         self.assertEqual(result["quality_pct"], 90.0)
         self.assertEqual(result["oee_pct"], 54.0)
-
-    @patch(
-        "apps.maintenance.views.overview_views.get_allowed_bu_for_user",
-        return_value=("VOLVO", "TULC"),
-    )
-    @patch(
-        "apps.maintenance.views.overview_views.MaintenanceService.get_kpis",
-        return_value={"data": {}},
-    )
-    def test_kpi_explicit_bu_uses_selected_scope(self, service, allowed):
-        response = self.client.get(
-            "/api/v1/maintenance/overview/kpis/"
-            "?start_date=2026-10-01&end_date=2026-10-02&bu=VOLVO"
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(service.call_args.args[0].bu, ("VOLVO",))
-        self.assertFalse(service.call_args.kwargs["global_mtbf"])
-
-    @patch(
-        "apps.maintenance.views.overview_views.get_allowed_bu_for_user",
-        return_value=("VOLVO", "TULC"),
-    )
-    @patch(
-        "apps.maintenance.views.overview_views.MaintenanceService.get_kpis",
-        return_value={"data": {}},
-    )
-    def test_kpi_without_bu_uses_plant_scope(self, service, allowed):
-        response = self.client.get(
-            "/api/v1/maintenance/overview/kpis/"
-            "?start_date=2026-10-01&end_date=2026-10-02"
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(service.call_args.kwargs["global_mtbf"])
 
     @patch("apps.maintenance.services.maintenance_service._post")
     def test_kpi_aggregation_uses_only_allowed_bu(self, post):
@@ -271,3 +271,31 @@ class MaintenanceBUScopeServiceTests(SimpleTestCase):
 
         with self.assertRaisesRegex(RuntimeError, "plex-proxyO"):
             MaintenanceService.get_kpis(self.ctx)
+
+
+class EatonClassificationTests(SimpleTestCase):
+    def test_manual_equipment_ids_override_missing_or_wrong_workcenter(self):
+        from apps.maintenance.services.maintenance_classification import resolve_maintenance_bu
+        ids = (339, 341, 342, 348, 349, 350, 351, 352, 354, 355, 356,
+               357, 367, 370, 373, 374, 375)
+        for number in ids:
+            with self.subTest(number=number):
+                equipment = f"THM2-{number}"
+                self.assertEqual(resolve_maintenance_bu(None, None, equipment), "EATON")
+                self.assertEqual(resolve_maintenance_bu("Speed", "Speed - Final Test 3", equipment), "EATON")
+
+    def test_workcenter_aliases_and_other_speed(self):
+        from apps.maintenance.services.maintenance_classification import resolve_maintenance_bu
+        for wc in ("Speed - 12 Level Winder", "Arburg Rotary # 5", "Speed - Final Test",
+                   "Velocidad - Bobinadora de 12 Niveles", "Velocidad - Moldeadora - Arburg R5",
+                   "Velocidad - Prueba Final"):
+            with self.subTest(wc=wc):
+                self.assertEqual(resolve_maintenance_bu("Speed", wc), "EATON")
+        self.assertEqual(resolve_maintenance_bu("Speed", "Speed - Final Test 3", "THM2-325"), "JOHN_DEERE")
+        self.assertEqual(resolve_maintenance_bu("Speed - WSS/JET/BA", "Speed - TH Final"), "SPEED")
+
+    def test_work_requests_are_exclusive(self):
+        from apps.maintenance.services.work_requests_service import _matches_bu
+        row = {"workcenter_group": "Speed", "workcenter": "Speed - Final Test 3", "equipment_id": "THM2-375"}
+        self.assertTrue(_matches_bu(row, "EATON"))
+        self.assertFalse(_matches_bu(row, "JOHN_DEERE"))
