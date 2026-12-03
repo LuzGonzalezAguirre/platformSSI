@@ -1,3 +1,5 @@
+import { useState } from "react";
+import MetricDetailsModal, { type MetricKey } from "./MetricDetailsModal";
 import { MaintenanceKPIs, OEEData, DashboardTarget } from "./types";
 
 interface Props {
@@ -12,8 +14,8 @@ function kpiColor(value: number, target: number, lowerBetter = false): string {
   return value >= target ? "#10b981" : value >= target * 0.9 ? "#f59e0b" : "#ef4444";
 }
 
-function KPIBar({ label, value, target, unit = "%", lowerBetter = false }: {
-  label: string; value: number | null; target: number; unit?: string; lowerBetter?: boolean;
+function KPIBar({ label, value, target, unit = "%", lowerBetter = false, onClick }: {
+  label: string; value: number | null; target: number; unit?: string; lowerBetter?: boolean; onClick?: () => void;
 }) {
   const safeVal = value ?? 0;
   const color   = kpiColor(safeVal, target, lowerBetter);
@@ -22,7 +24,7 @@ function KPIBar({ label, value, target, unit = "%", lowerBetter = false }: {
     : Math.min((safeVal / target) * 100, 100);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "0.375rem" }}>
+    <div role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} aria-haspopup={onClick ? "dialog" : undefined} onClick={onClick} onKeyDown={onClick ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); } } : undefined} style={{ cursor: onClick ? "pointer" : undefined, display: "flex", flexDirection: "column", gap: "0.375rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8125rem" }}>
         <span style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>{label}</span>
         <span style={{ fontWeight: 700, color }}>
@@ -40,6 +42,8 @@ function KPIBar({ label, value, target, unit = "%", lowerBetter = false }: {
 }
 
 export default function KPISection({ kpis, oee, lang, getTarget }: Props) {
+  const [selected, setSelected] = useState<{ metric: MetricKey; label: string } | null>(null);
+  const metricKeys: MetricKey[] = ["availability", "performance", "quality", "oee"];
   // Lee valores reales del prop oee (OEEData tiene strings → parseFloat)
   const avail       = oee?.availability_pct != null ? parseFloat(oee.availability_pct as unknown as string) : null;
   const performance = oee?.performance_pct  != null ? parseFloat(oee.performance_pct  as unknown as string) : null;
@@ -59,10 +63,11 @@ export default function KPISection({ kpis, oee, lang, getTarget }: Props) {
         {lang === "es" ? "Indicadores Clave de Desempeño" : "Key Performance Metrics"}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "1.5rem", alignItems: "stretch" }}>
-        {items.map((item) => (
-          <KPIBar key={item.label} label={item.label} value={item.value} target={item.target} />
+        {items.map((item, i) => (
+          <KPIBar key={item.label} label={item.label} value={item.value} target={item.target} onClick={() => setSelected({ metric: metricKeys[i], label: item.label })} />
         ))}
       </div>
+      {selected && <MetricDetailsModal {...selected} oee={oee} lang={lang} onClose={() => setSelected(null)} />}
     </div>
   );
 }

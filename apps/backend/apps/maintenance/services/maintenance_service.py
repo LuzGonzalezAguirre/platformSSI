@@ -152,7 +152,7 @@ class MaintenanceService:
     @staticmethod
     def get_kpis(filter_ctx: FilterContext, *, global_mtbf: bool = False) -> dict:
         global_mtbf = global_mtbf and not filter_ctx.workcenter
-        cache_key = filter_ctx.cache_key("maint:kpis:v10:eaton_equipment:" + ("global" if global_mtbf else "scoped"))
+        cache_key = filter_ctx.cache_key("maint:kpis:v11:eaton_equipment:" + ("global" if global_mtbf else "scoped"))
         cached = cache.get(cache_key)
         if cached:
             return cached
@@ -223,6 +223,22 @@ class MaintenanceService:
             for bu, values in sorted(bu_totals.items())
             if values["operating_hours"] or values["total_failures"]
         ]
+        # Use the identical aggregation as the parent cards, not averages of ratios.
+        grouped = defaultdict(list)
+        for row in scoped_rows:
+            grouped[_row_bu(row)].append(row)
+        kpis["metrics_by_bu"] = []
+        for bu in sorted(set(grouped) | set(bu_totals)):
+            item = _aggregate_kpi_rows(grouped[bu])
+            item["down_events"] = item["total_failures"]
+            item["failure_hours"] = _round2(max(
+                sum(float(row.get("downtime_hours") or 0) - float(row.get("setup_hours") or 0)
+                    for row in grouped[bu]), 0))
+            item["planned_hours"] = _round2(item["operating_hours"] + item["down_hours"])
+            item["total_failures"] = bu_totals[bu]["total_failures"]
+            operating = bu_totals[bu]["operating_hours"]
+            item["mtbf_hours"] = _round2(operating / item["total_failures"]) if item["total_failures"] else None
+            kpis["metrics_by_bu"].append({"bu": bu, **item})
         result = {"data": kpis}
         cache.set(cache_key, result, CACHE_TTL)
         return result
@@ -461,7 +477,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_oee_live_scoped(filter_ctx: FilterContext) -> dict | None:
-        key = filter_ctx.cache_key("maint:oee_live:scoped:v3")
+        key = filter_ctx.cache_key("maint:oee_live:scoped:v4")
         cached = cache.get(key)
         if cached:
             return cached
@@ -486,6 +502,13 @@ class MaintenanceService:
 
         data = _aggregate_oee_details(details)
         if data is not None:
+            grouped = defaultdict(list)
+            for row in details:
+                grouped[_row_bu(row)].append(row)
+            data["by_bu"] = [
+                {"bu": bu, **_aggregate_oee_details(rows)}
+                for bu, rows in sorted(grouped.items())
+            ]
             cache.set(key, data, CACHE_TTL)
         return data
 

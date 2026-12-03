@@ -185,6 +185,11 @@ class MaintenanceBUScopeServiceTests(SimpleTestCase):
         self.assertEqual(result["performance_pct"], 75.0)
         self.assertEqual(result["quality_pct"], 90.0)
         self.assertEqual(result["oee_pct"], 54.0)
+        self.assertEqual(len(result["by_bu"]), 1)
+        self.assertEqual(result["by_bu"][0]["bu"], "VOLVO")
+        self.assertEqual(result["by_bu"][0]["oee_pct"], 54.0)
+        self.assertEqual(result["by_bu"][0]["ideal_hours_total"], 6)
+        post.assert_called_once()
 
     @patch("apps.maintenance.services.maintenance_service._post")
     def test_kpi_aggregation_uses_only_allowed_bu(self, post):
@@ -230,6 +235,15 @@ class MaintenanceBUScopeServiceTests(SimpleTestCase):
         self.assertEqual(result["mtbf_hours"], 4.0)
         self.assertEqual(result["mtbf_scope"], "selected_bu")
         self.assertEqual(result["mtbf_by_bu"], [{"bu": "VOLVO", "operating_hours": 8.0, "total_failures": 2, "mtbf_hours": 4.0}])
+        row = result["metrics_by_bu"][0]
+        self.assertEqual(row["bu"], "VOLVO")
+        self.assertEqual(row["planned_hours"], 10)
+        self.assertEqual(row["failure_hours"], 2)
+        self.assertEqual(row["down_events"], 1)
+        self.assertEqual(row["total_failures"], 2)
+        self.assertEqual(row["mttr_hours"], 2)
+        self.assertEqual(row["mtbf_hours"], 4)
+        post.assert_called_once()
         self.assertEqual(result["availability_pct"], 80.0)
 
     @patch("apps.maintenance.services.maintenance_service._post")

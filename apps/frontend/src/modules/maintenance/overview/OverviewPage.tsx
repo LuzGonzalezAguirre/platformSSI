@@ -70,7 +70,7 @@ export default function OverviewPage() {
       ) : (
         <>
           <KPISection kpis={kpis} oee={oee} lang={lang} getTarget={getTarget} />
-          <ProductionMetrics kpis={kpis} lang={lang} getTarget={getTarget} showBUDetails={applied.bu.length !== 1} />
+          <ProductionMetrics kpis={kpis} lang={lang} getTarget={getTarget} />
           <div style={{ display: "grid", gridTemplateColumns: narrowCharts ? "1fr" : "1fr 1fr", gap: "1rem" }}>
             <OEETrendChart data={oeeTrend} lang={lang} compact dayRange={applied} bu={applied.bu} />
             {wrLoading ? (

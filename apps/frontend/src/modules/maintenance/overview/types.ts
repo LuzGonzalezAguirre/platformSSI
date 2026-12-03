@@ -5,7 +5,19 @@ export interface MaintenanceBU_MTBF {
   mtbf_hours: number | null;
 }
 
+export interface MaintenanceBUMetrics extends MaintenanceBU_MTBF {
+  downtime_hours: number;
+  down_hours: number;
+  setup_hours: number;
+  idle_hours: number;
+  planned_hours: number;
+  failure_hours: number;
+  down_events: number;
+  mttr_hours: number | null;
+}
+
 export interface MaintenanceKPIs {
+  metrics_by_bu?: MaintenanceBUMetrics[];
   mtbf_by_bu?: MaintenanceBU_MTBF[];
   mtbf_scope?: "plant" | "selected_bu";
   operating_hours:  number;
@@ -48,7 +60,23 @@ export interface DateRange {
 }
 
 
+export interface OEEBUData {
+  bu: string;
+  operating_hours: number;
+  plan_hours: number;
+  ideal_hours_total: number;
+  good_qty: number;
+  scrap_qty: number;
+  total_qty: number;
+  availability_pct: number;
+  performance_pct: number;
+  quality_pct: number;
+  oee_pct: number;
+}
+
 export interface OEEData {
+  source?: "manual" | "plex";
+  by_bu?: OEEBUData[];
   date:             string;
   availability_pct: string;
   performance_pct:  string;
