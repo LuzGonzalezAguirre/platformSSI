@@ -191,9 +191,9 @@ class MaintenanceBUScopeServiceTests(SimpleTestCase):
         post.return_value = {
             "data": {"operating_hours": 28, "unplanned_failures": 7},
             "unplanned_by_workcenter": [
-                {"workcenter": "HM Ensamble Final 2", "workcenter_group": "Heater Module", "unplanned_failures": 2},
-                {"workcenter": "HM Weld", "workcenter_group": "Heater Module", "unplanned_failures": 4},
-                {"workcenter": None, "workcenter_group": None, "unplanned_failures": 1},
+                {"workcenter": "HM Ensamble Final 2", "workcenter_group": "Heater Module", "equipment_id": None, "unplanned_failures": 2},
+                {"workcenter": "HM Weld", "workcenter_group": "Heater Module", "equipment_id": None, "unplanned_failures": 4},
+                {"workcenter": None, "workcenter_group": None, "equipment_id": None, "unplanned_failures": 1},
             ],
             "by_workcenter": [
                 {
@@ -242,8 +242,8 @@ class MaintenanceBUScopeServiceTests(SimpleTestCase):
                  "setup_hours": 0, "idle_hours": 0, "total_failures": 1},
             ],
             "unplanned_by_workcenter": [
-                {"workcenter": "HM Ensamble Final 2", "workcenter_group": "Heater Module", "unplanned_failures": 2},
-                {"workcenter": None, "workcenter_group": None, "unplanned_failures": 5},
+                {"workcenter": "HM Ensamble Final 2", "workcenter_group": "Heater Module", "equipment_id": None, "unplanned_failures": 2},
+                {"workcenter": None, "workcenter_group": None, "equipment_id": None, "unplanned_failures": 5},
             ],
         }
         result = MaintenanceService.get_kpis(self.ctx, global_mtbf=True)["data"]
@@ -299,3 +299,51 @@ class EatonClassificationTests(SimpleTestCase):
         row = {"workcenter_group": "Speed", "workcenter": "Speed - Final Test 3", "equipment_id": "THM2-375"}
         self.assertTrue(_matches_bu(row, "EATON"))
         self.assertFalse(_matches_bu(row, "JOHN_DEERE"))
+
+
+class EatonMTBFTests(SimpleTestCase):
+    @patch("apps.maintenance.services.maintenance_service._post")
+    def test_equipment_priority_preserves_plant_totals(self, post):
+        from datetime import date
+        cache.clear()
+        ctx = FilterContext(start_date=date(2026, 10, 1), end_date=date(2026, 10, 2),
+                            bu=("EATON", "JOHN_DEERE"))
+        post.return_value = {
+            "data": {"operating_hours": 100, "unplanned_failures": 5},
+            "by_workcenter": [
+                {"workcenter": "Speed - Final Test", "workcenter_group": "Speed", "operating_hours": 40},
+                {"workcenter": "Speed - Final Test 3", "workcenter_group": "Speed", "operating_hours": 60},
+            ],
+            "unplanned_by_workcenter": [
+                {"workcenter": "Speed - Final Test 3", "workcenter_group": "Speed",
+                 "equipment_id": "THM2-375", "unplanned_failures": 2},
+                {"workcenter": None, "workcenter_group": None,
+                 "equipment_id": "THM2-339", "unplanned_failures": 1},
+                {"workcenter": "Speed - Final Test 3", "workcenter_group": "Speed",
+                 "equipment_id": "THM2-325", "unplanned_failures": 1},
+                {"workcenter": None, "workcenter_group": None,
+                 "equipment_id": None, "unplanned_failures": 1},
+            ],
+        }
+        data = MaintenanceService.get_kpis(ctx, global_mtbf=True)["data"]
+        self.assertEqual(data["total_failures"], 5)
+        self.assertEqual(data["mtbf_hours"], 20)
+        by_bu = {row["bu"]: row for row in data["mtbf_by_bu"]}
+        self.assertEqual(by_bu["EATON"]["total_failures"], 3)
+        self.assertEqual(by_bu["EATON"]["operating_hours"], 40)
+        self.assertEqual(by_bu["EATON"]["mtbf_hours"], 13.33)
+        self.assertEqual(by_bu["JOHN_DEERE"]["total_failures"], 1)
+        self.assertEqual(by_bu["JOHN_DEERE"]["operating_hours"], 60)
+
+    @patch("apps.maintenance.services.maintenance_service._post")
+    def test_old_proxy_breakdown_is_rejected(self, post):
+        from datetime import date
+        cache.clear()
+        ctx = FilterContext(start_date=date(2026, 10, 1), end_date=date(2026, 10, 2), bu=("EATON",))
+        post.return_value = {
+            "data": {"operating_hours": 40, "unplanned_failures": 1},
+            "by_workcenter": [],
+            "unplanned_by_workcenter": [{"workcenter": "Speed - Final Test", "unplanned_failures": 1}],
+        }
+        with self.assertRaisesRegex(RuntimeError, "plex-proxyO"):
+            MaintenanceService.get_kpis(ctx)
