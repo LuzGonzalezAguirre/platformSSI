@@ -6,7 +6,9 @@ import requests
 from django.core.cache import cache
 from apps.ssi_common.filters.base import FilterContext
 from apps.ssi_common.plex_ranges import PLEX_CHUNK_DAYS, date_chunks
-from apps.maintenance.services.maintenance_classification import resolve_maintenance_bu
+from apps.maintenance.services.maintenance_classification import (
+    resolve_maintenance_row_bu,
+)
 from apps.maintenance.services.overview_snapshot_cache import get_cached_response
 
 PROXY_URL    = os.getenv("PLEX_PROXY_URL", "http://host.docker.internal:8001")
@@ -36,10 +38,7 @@ def _round2(value: float) -> float:
 
 
 def _row_bu(row: dict) -> str:
-    return resolve_maintenance_bu(
-        row.get("workcenter_group") or row.get("Workcenter_Group"),
-        row.get("workcenter") or row.get("Workcenter"),
-    )
+    return resolve_maintenance_row_bu(row)
 
 
 def _filter_rows_by_bu(rows: list[dict], allowed_bu: tuple[str, ...]) -> list[dict]:
@@ -151,7 +150,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_kpis(filter_ctx: FilterContext, *, global_mtbf: bool = False) -> dict:
-        cache_key = filter_ctx.cache_key("maint:kpis:v7:persistent:" + ("global" if global_mtbf else "scoped"))
+        cache_key = filter_ctx.cache_key("maint:kpis:v8:eaton:" + ("global" if global_mtbf else "scoped"))
         cached = cache.get(cache_key)
         if cached:
             return cached
@@ -370,7 +369,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_downtime_reasons_scoped(filter_ctx: FilterContext) -> dict:
-        key = filter_ctx.cache_key("maint:reasons:scoped:v1")
+        key = filter_ctx.cache_key("maint:reasons:scoped:v2")
         cached = cache.get(key)
         if cached:
             return cached
@@ -408,7 +407,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_downtime_detail_scoped(filter_ctx: FilterContext, reason: str) -> dict:
-        key = filter_ctx.cache_key(f"maint:detail:scoped:v1:{reason}")
+        key = filter_ctx.cache_key(f"maint:detail:scoped:v2:{reason}")
         cached = cache.get(key)
         if cached:
             return cached
@@ -458,7 +457,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_oee_live_scoped(filter_ctx: FilterContext) -> dict | None:
-        key = filter_ctx.cache_key("maint:oee_live:scoped:v1")
+        key = filter_ctx.cache_key("maint:oee_live:scoped:v2")
         cached = cache.get(key)
         if cached:
             return cached
@@ -488,7 +487,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_oee_trend_live_scoped(filter_ctx: FilterContext) -> list:
-        key = filter_ctx.cache_key("maint:oee_trend_live:scoped:v1")
+        key = filter_ctx.cache_key("maint:oee_trend_live:scoped:v2")
         cached = cache.get(key)
         if cached:
             return cached

@@ -4,10 +4,8 @@ from datetime import date as date_type
 from django.core.cache import cache
 from apps.ssi_common.filters.base import FilterContext
 from apps.maintenance.services.work_requests_snapshot_cache import get_work_requests
-from apps.ssi_common.bu_classification import (
-    resolve_bu_from_workcenter,
-    resolve_customer_from_workcenter,
-    CUSTOMER_JOHN_DEERE,
+from apps.maintenance.services.maintenance_classification import (
+    resolve_maintenance_row_bu,
 )
 from apps.ssi_common.action_tracker_actions import get_open_actions, dedupe_actions
 
@@ -33,16 +31,7 @@ def _top(items: list, key: str, n: int = 10) -> list:
 
 
 def _matches_bu(row: dict, bu_code: str) -> bool:
-    """
-    JOHN_DEERE no es una BU real en bu_classification.py (es el cliente
-    del grupo 'Speed'), así que se resuelve vía resolve_customer_from_workcenter.
-    El resto de las BUs (VOLVO, CUMMINS, TULC) usan el criterio real de BU.
-    """
-    if bu_code == "JOHN_DEERE":
-        return resolve_customer_from_workcenter(
-            row.get("workcenter_group"), row.get("workcenter")
-        ) == CUSTOMER_JOHN_DEERE
-    return resolve_bu_from_workcenter(row.get("workcenter_group"), row.get("workcenter")) == bu_code
+    return resolve_maintenance_row_bu(row) == bu_code
 
 
 def _apply_filters(rows: list, filter_ctx: FilterContext) -> list:
@@ -140,7 +129,7 @@ class WorkRequestsService:
 
     @staticmethod
     def get_dashboard(filter_ctx: FilterContext) -> dict:
-        cache_key = filter_ctx.cache_key("maint:wr_dashboard:v6:pareto_wr_membership")
+        cache_key = filter_ctx.cache_key("maint:wr_dashboard:v7:pareto_wr_membership")
         cached = cache.get(cache_key)
         if cached:
             return WorkRequestsService._with_action_refs(cached, filter_ctx)
