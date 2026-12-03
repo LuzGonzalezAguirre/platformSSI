@@ -20,6 +20,13 @@ from apps.maintenance.services.work_requests_snapshot_cache import (
 
 logger = logging.getLogger(__name__)
 SCHEMA = 1
+# Only the KPI source changed: retain all other historical snapshots.
+KPI_SCHEMA = 2
+
+
+def _schema(endpoint: str) -> int:
+    return KPI_SCHEMA if endpoint == "/maintenance-kpis" else SCHEMA
+
 CACHE_DIR = Path(os.getenv("PLEX_OVERVIEW_CACHE_DIR", "/var/cache/platformssi/plex_wr/overview"))
 ENDPOINTS = frozenset({
     "/maintenance-kpis",
@@ -31,7 +38,7 @@ ENDPOINTS = frozenset({
 
 
 def _file_path(endpoint: str, payload: dict, root: Path) -> Path:
-    key = json.dumps([SCHEMA, endpoint, payload], sort_keys=True, separators=(",", ":"), default=str)
+    key = json.dumps([_schema(endpoint), endpoint, payload], sort_keys=True, separators=(",", ":"), default=str)
     digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
     return root / endpoint.strip("/") / f"{digest}.json"
 
@@ -46,7 +53,7 @@ def _read(path: Path, endpoint: str, payload: dict, today: date) -> dict | None:
         doc = json.loads(path.read_text(encoding="utf-8"))
         result = doc["response"]
         if (
-            doc.get("schema") != SCHEMA
+            doc.get("schema") != _schema(endpoint)
             or doc.get("endpoint") != endpoint
             or doc.get("payload") != payload
             or not isinstance(result, dict)
@@ -72,7 +79,7 @@ def _write(path: Path, endpoint: str, payload: dict, response: dict):
     import tempfile
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     doc = {
-        "schema": SCHEMA,
+        "schema": _schema(endpoint),
         "endpoint": endpoint,
         "payload": payload,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
