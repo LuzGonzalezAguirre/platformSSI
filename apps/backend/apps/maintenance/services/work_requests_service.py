@@ -6,6 +6,7 @@ from apps.ssi_common.filters.base import FilterContext
 from apps.maintenance.services.work_requests_snapshot_cache import get_work_requests
 from apps.maintenance.services.maintenance_classification import (
     resolve_maintenance_row_bu,
+    matches_maintenance_workcenter,
 )
 from apps.ssi_common.action_tracker_actions import get_open_actions, dedupe_actions
 
@@ -36,7 +37,7 @@ def _matches_bu(row: dict, bu_code: str) -> bool:
 
 def _apply_filters(rows: list, filter_ctx: FilterContext) -> list:
     if filter_ctx.workcenter:
-        rows = [r for r in rows if r.get("workcenter") in filter_ctx.workcenter]
+        rows = [r for r in rows if matches_maintenance_workcenter(r, filter_ctx.workcenter)]
 
     if filter_ctx.bu:
         rows = [r for r in rows if any(_matches_bu(r, bu_code) for bu_code in filter_ctx.bu)]
@@ -129,7 +130,7 @@ class WorkRequestsService:
 
     @staticmethod
     def get_dashboard(filter_ctx: FilterContext) -> dict:
-        cache_key = filter_ctx.cache_key("maint:wr_dashboard:v7:pareto_wr_membership")
+        cache_key = filter_ctx.cache_key("maint:wr_dashboard:v8:pareto_wr_membership")
         cached = cache.get(cache_key)
         if cached:
             return WorkRequestsService._with_action_refs(cached, filter_ctx)

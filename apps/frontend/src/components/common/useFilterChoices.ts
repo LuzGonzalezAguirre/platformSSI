@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
 import apiClient from "../../services/api.client";
 
-interface Choice { value: string; label: string; }
+interface Choice { value: string; label: string; bu?: string; }
 interface FilterChoices { bu: Choice[]; shift: Choice[]; workcenter: Choice[]; }
 const EMPTY: FilterChoices = { bu: [], shift: [], workcenter: [] };
 
-export function useFilterChoices(scope: "default" | "cogp" = "default") {
+export function useFilterChoices(scope: "default" | "cogp" | "maintenance" = "default") {
   const [choices, setChoices] = useState<FilterChoices>(EMPTY);
   const [loading, setLoading] = useState(true);
 

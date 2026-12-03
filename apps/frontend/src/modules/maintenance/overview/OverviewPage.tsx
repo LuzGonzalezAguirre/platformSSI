@@ -49,7 +49,7 @@ export default function OverviewPage() {
         </div>
         <div style={s.controlsRow}>
           <ActionTrackerActionsButton actions={workRequestData?.actions ?? []} lang={lang} />
-          <FilterBar draft={draft} setDraft={setDraft} onApply={apply} loading={loading || wrLoading} />
+          <FilterBar filterScope="maintenance" draft={draft} setDraft={setDraft} onApply={apply} loading={loading || wrLoading} />
           {canEditTargets && (
             <button
               type="button"
@@ -70,7 +70,7 @@ export default function OverviewPage() {
       ) : (
         <>
           <KPISection kpis={kpis} oee={oee} lang={lang} getTarget={getTarget} />
-          <ProductionMetrics kpis={kpis} lang={lang} getTarget={getTarget} />
+          <ProductionMetrics kpis={kpis} lang={lang} getTarget={getTarget} showBUDetails={applied.bu.length !== 1} />
           <div style={{ display: "grid", gridTemplateColumns: narrowCharts ? "1fr" : "1fr 1fr", gap: "1rem" }}>
             <OEETrendChart data={oeeTrend} lang={lang} compact dayRange={applied} bu={applied.bu} />
             {wrLoading ? (

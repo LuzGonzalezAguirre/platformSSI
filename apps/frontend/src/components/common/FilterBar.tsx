@@ -20,7 +20,7 @@ interface Props {
   showBU?: boolean;
   showWorkcenter?: boolean;
   showShift?: boolean;
-  filterScope?: "default" | "cogp";
+  filterScope?: "default" | "cogp" | "maintenance";
   dateExtraGroups?: PresetGroup[];
   defaultDatePreset?: DatePreset;
 }
@@ -35,6 +35,15 @@ export default function FilterBar({
   const lang = i18n.language.startsWith("es") ? "es" : "en";
   const { choices } = useFilterChoices(filterScope);
 
+  const optionsForBU = (bu: string[]) => filterScope === "maintenance" && bu.length
+    ? choices.workcenter.filter((wc) => wc.bu != null && bu.includes(wc.bu))
+    : choices.workcenter;
+  const changeBU = (bu: string[]) => {
+    if (filterScope !== "maintenance") { setDraft({ ...draft, bu }); return; }
+    const allowed = new Set(optionsForBU(bu).map((wc) => wc.value));
+    setDraft({ ...draft, bu, workcenter: draft.workcenter.filter((wc) => allowed.has(wc)) });
+  };
+
   return (
     <div style={s.bar}>
       {before}
@@ -46,13 +55,13 @@ export default function FilterBar({
         triggerAddon={dateAddon}
       />
       {showBU && (
-        <BUSelect value={draft.bu} onChange={(bu) => setDraft({ ...draft, bu })} options={choices.bu} />
+        <BUSelect value={draft.bu} onChange={changeBU} options={choices.bu} />
       )}
       {showWorkcenter && (
         <WorkcenterSelect
           value={draft.workcenter}
           onChange={(workcenter) => setDraft({ ...draft, workcenter })}
-          options={choices.workcenter}
+          options={optionsForBU(draft.bu)}
         />
       )}
       {showShift && (

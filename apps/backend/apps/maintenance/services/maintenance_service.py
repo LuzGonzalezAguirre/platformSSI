@@ -8,6 +8,7 @@ from apps.ssi_common.filters.base import FilterContext
 from apps.ssi_common.plex_ranges import PLEX_CHUNK_DAYS, date_chunks
 from apps.maintenance.services.maintenance_classification import (
     resolve_maintenance_row_bu,
+    matches_maintenance_workcenter,
 )
 from apps.maintenance.services.overview_snapshot_cache import get_cached_response
 
@@ -41,9 +42,9 @@ def _row_bu(row: dict) -> str:
     return resolve_maintenance_row_bu(row)
 
 
-def _filter_rows_by_bu(rows: list[dict], allowed_bu: tuple[str, ...]) -> list[dict]:
+def _filter_rows_by_bu(rows: list[dict], allowed_bu: tuple[str, ...], workcenters: tuple[str, ...] = ()) -> list[dict]:
     allowed = set(allowed_bu)
-    return [row for row in rows if _row_bu(row) in allowed]
+    return [row for row in rows if _row_bu(row) in allowed and matches_maintenance_workcenter(row, workcenters)]
 
 
 def _aggregate_kpi_rows(rows: list[dict]) -> dict:
@@ -150,7 +151,8 @@ class MaintenanceService:
 
     @staticmethod
     def get_kpis(filter_ctx: FilterContext, *, global_mtbf: bool = False) -> dict:
-        cache_key = filter_ctx.cache_key("maint:kpis:v9:eaton_equipment:" + ("global" if global_mtbf else "scoped"))
+        global_mtbf = global_mtbf and not filter_ctx.workcenter
+        cache_key = filter_ctx.cache_key("maint:kpis:v10:eaton_equipment:" + ("global" if global_mtbf else "scoped"))
         cached = cache.get(cache_key)
         if cached:
             return cached
@@ -177,7 +179,7 @@ class MaintenanceService:
             global_unplanned_failures += int(data["unplanned_failures"] or 0)
             global_operating_hours += float(data["operating_hours"] or 0)
             scoped_rows.extend(
-                _filter_rows_by_bu(response.get("by_workcenter", []), filter_ctx.bu)
+                _filter_rows_by_bu(response.get("by_workcenter", []), filter_ctx.bu, filter_ctx.workcenter)
             )
             if not isinstance(response.get("unplanned_by_workcenter"), list) or any(
                 "equipment_id" not in row for row in response["unplanned_by_workcenter"]
@@ -187,11 +189,11 @@ class MaintenanceService:
                 )
             for row in response.get("by_workcenter", []):
                 bu = _row_bu(row)
-                if bu in filter_ctx.bu:
+                if bu in filter_ctx.bu and matches_maintenance_workcenter(row, filter_ctx.workcenter):
                     bu_totals[bu]["operating_hours"] += float(row.get("operating_hours") or 0)
             for row in response["unplanned_by_workcenter"]:
                 bu = _row_bu(row)
-                if bu in filter_ctx.bu:
+                if bu in filter_ctx.bu and matches_maintenance_workcenter(row, filter_ctx.workcenter):
                     bu_totals[bu]["total_failures"] += int(row.get("unplanned_failures") or 0)
 
         kpis = _aggregate_kpi_rows(scoped_rows)
@@ -371,7 +373,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_downtime_reasons_scoped(filter_ctx: FilterContext) -> dict:
-        key = filter_ctx.cache_key("maint:reasons:scoped:v2")
+        key = filter_ctx.cache_key("maint:reasons:scoped:v3")
         cached = cache.get(key)
         if cached:
             return cached
@@ -385,7 +387,7 @@ class MaintenanceService:
                 "start_date": chunk_start.isoformat(),
                 "end_date": chunk_end.isoformat(),
             })
-            rows = _filter_rows_by_bu(response.get("data", []), filter_ctx.bu)
+            rows = _filter_rows_by_bu(response.get("data", []), filter_ctx.bu, filter_ctx.workcenter)
             for row in rows:
                 reason = row.get("reason") or row.get("Reason") or "Sin Razón"
                 item = by_reason[reason]
@@ -409,7 +411,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_downtime_detail_scoped(filter_ctx: FilterContext, reason: str) -> dict:
-        key = filter_ctx.cache_key(f"maint:detail:scoped:v2:{reason}")
+        key = filter_ctx.cache_key(f"maint:detail:scoped:v3:{reason}")
         cached = cache.get(key)
         if cached:
             return cached
@@ -424,7 +426,7 @@ class MaintenanceService:
                 "end_date": chunk_end.isoformat(),
                 "reason": reason,
             })
-            rows.extend(_filter_rows_by_bu(response.get("data", []), filter_ctx.bu))
+            rows.extend(_filter_rows_by_bu(response.get("data", []), filter_ctx.bu, filter_ctx.workcenter))
 
         rows.sort(key=lambda row: str(row.get("Log_Date") or row.get("log_date") or ""))
         result = {"data": rows}
@@ -459,7 +461,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_oee_live_scoped(filter_ctx: FilterContext) -> dict | None:
-        key = filter_ctx.cache_key("maint:oee_live:scoped:v2")
+        key = filter_ctx.cache_key("maint:oee_live:scoped:v3")
         cached = cache.get(key)
         if cached:
             return cached
@@ -479,7 +481,7 @@ class MaintenanceService:
             )
             raw = result.get("data") or {}
             details.extend(
-                _filter_rows_by_bu(raw.get("details", []), filter_ctx.bu)
+                _filter_rows_by_bu(raw.get("details", []), filter_ctx.bu, filter_ctx.workcenter)
             )
 
         data = _aggregate_oee_details(details)
@@ -489,7 +491,7 @@ class MaintenanceService:
 
     @staticmethod
     def get_oee_trend_live_scoped(filter_ctx: FilterContext) -> list:
-        key = filter_ctx.cache_key("maint:oee_trend_live:scoped:v2")
+        key = filter_ctx.cache_key("maint:oee_trend_live:scoped:v3")
         cached = cache.get(key)
         if cached:
             return cached
@@ -509,7 +511,7 @@ class MaintenanceService:
                     timeout=60,
                 )
                 raw = resp.get("data") or {}
-                details = _filter_rows_by_bu(raw.get("details", []), filter_ctx.bu)
+                details = _filter_rows_by_bu(raw.get("details", []), filter_ctx.bu, filter_ctx.workcenter)
                 data = _aggregate_oee_details(details)
                 if data and data.get("oee_pct", 0) > 0:
                     result.append({

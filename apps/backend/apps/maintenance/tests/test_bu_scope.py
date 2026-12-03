@@ -347,3 +347,35 @@ class EatonMTBFTests(SimpleTestCase):
         }
         with self.assertRaisesRegex(RuntimeError, "plex-proxyO"):
             MaintenanceService.get_kpis(ctx)
+
+
+class MaintenanceWorkcenterScopeTests(SimpleTestCase):
+    def test_eaton_alias_and_manual_equipment_assignment(self):
+        from apps.maintenance.services.maintenance_classification import matches_maintenance_workcenter
+        selected = ("Velocidad - Moldeadora - Arburg R5",)
+        self.assertTrue(matches_maintenance_workcenter({"workcenter": "Arburg Rotary # 5"}, selected))
+        self.assertTrue(matches_maintenance_workcenter({"equipment_id": "THM2-375", "workcenter": "Speed - Final Test 3"}, selected))
+        self.assertFalse(matches_maintenance_workcenter({"equipment_id": "THM2-325", "workcenter": "Speed - Final Test 3"}, selected))
+
+    @patch("apps.maintenance.services.maintenance_service._post")
+    def test_kpis_workcenter_selection_does_not_use_plant_total(self, post):
+        from datetime import date
+        cache.clear()
+        ctx = FilterContext(start_date=date(2026, 10, 1), end_date=date(2026, 10, 2),
+                            bu=("EATON", "JOHN_DEERE"), workcenter=("Velocidad - Prueba Final",))
+        post.return_value = {
+            "data": {"operating_hours": 100, "unplanned_failures": 2},
+            "by_workcenter": [
+                {"workcenter": "Speed - Final Test", "workcenter_group": "Speed", "operating_hours": 40},
+                {"workcenter": "Speed - Final Test 3", "workcenter_group": "Speed", "operating_hours": 60},
+            ],
+            "unplanned_by_workcenter": [
+                {"workcenter": "Speed - Final Test", "workcenter_group": "Speed", "equipment_id": "THM2-348", "unplanned_failures": 1},
+                {"workcenter": "Speed - Final Test 3", "workcenter_group": "Speed", "equipment_id": "THM2-325", "unplanned_failures": 1},
+            ],
+        }
+        result = MaintenanceService.get_kpis(ctx, global_mtbf=True)["data"]
+        self.assertEqual(result["operating_hours"], 40)
+        self.assertEqual(result["total_failures"], 1)
+        self.assertEqual(result["mtbf_hours"], 40)
+        self.assertEqual(result["mtbf_scope"], "selected_bu")

@@ -31,7 +31,7 @@ class MaintenanceKPIView(APIView):
     def get(self, request):
         filter_ctx = _scoped_filter_context(request)
         data = MaintenanceService.get_kpis(
-            filter_ctx, global_mtbf=not bool(request.query_params.getlist("bu"))
+            filter_ctx, global_mtbf=not bool(request.query_params.getlist("bu")) and not filter_ctx.workcenter
         )
         return Response(data)
 
@@ -90,7 +90,7 @@ class OEELiveView(APIView):
         # Para rangos multi-dia, siempre se calcula desde Plex --
         # mezclar un registro manual de un dia con el calculo agregado
         # de varios dias no tiene sentido de negocio.
-        if start_date == end_date and set(filter_ctx.bu) == set(ALL_BU_CODES):
+        if start_date == end_date and not filter_ctx.workcenter and set(filter_ctx.bu) == set(ALL_BU_CODES):
             manual = OEERecord.objects.filter(date=start_date).first()
             if manual:
                 data = OEERecordSerializer(manual).data

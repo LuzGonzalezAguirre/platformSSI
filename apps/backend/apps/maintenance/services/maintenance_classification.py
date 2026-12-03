@@ -103,3 +103,24 @@ def resolve_maintenance_row_bu(row: dict) -> str:
         row.get("workcenter") or row.get("Workcenter"),
         row.get("equipment_id") or row.get("Equipment_ID"),
     )
+
+
+# Canonical names used by Maintenance logs; the catalog may carry Plex codes.
+_EATON_WC_ALIASES = {
+    "velocidad - bobinadora de 12 niveles": "speed - 12 level winder",
+    "velocidad - moldeadora - arburg r5": "arburg rotary # 5",
+    "velocidad - prueba final": "speed - final test",
+}
+
+
+def maintenance_workcenter_key(value: str | None) -> str:
+    key = (value or "").strip().casefold()
+    return _EATON_WC_ALIASES.get(key, key)
+
+
+def matches_maintenance_workcenter(row: dict, selected: tuple[str, ...]) -> bool:
+    if not selected:
+        return True
+    equipment = (row.get("equipment_id") or row.get("Equipment_ID") or "").strip().upper()
+    name = EATON_EQUIPMENT_TO_WORKCENTER.get(equipment) or row.get("workcenter") or row.get("Workcenter")
+    return maintenance_workcenter_key(name) in {maintenance_workcenter_key(wc) for wc in selected}

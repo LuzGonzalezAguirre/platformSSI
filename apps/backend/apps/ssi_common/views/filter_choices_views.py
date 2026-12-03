@@ -43,6 +43,17 @@ class FilterChoicesView(APIView):
             list_cogp_workcenters() if scope == "cogp" else list_active_workcenters()
         )
 
+        if scope == "maintenance":
+            from apps.maintenance.services.maintenance_classification import (
+                resolve_maintenance_bu, maintenance_workcenter_key,
+            )
+            options = {}
+            for wc in workcenters:
+                bu = resolve_maintenance_bu(wc.workcenter_group, wc.name)
+                key = maintenance_workcenter_key(wc.name)
+                options.setdefault(key, {"value": wc.name, "label": wc.name, "bu": str(bu)})
+            maintenance_choices = list(options.values())
+
         data = {
             "bu": [
                 {"value": code, "label": label}
@@ -50,7 +61,7 @@ class FilterChoicesView(APIView):
                 if code in ACTIVE_FILTER_BU_CODES
             ],
             "shift": [{"value": s, "label": s} for s in ALL_SHIFTS],
-            "workcenter": [
+            "workcenter": maintenance_choices if scope == "maintenance" else [
                 {"value": wc.name, "label": wc.name}
                 for wc in workcenters
             ],

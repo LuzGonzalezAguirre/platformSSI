@@ -5,6 +5,7 @@ import { MaintenanceKPIs, DashboardTarget } from "./types";
 interface Props {
   kpis: MaintenanceKPIs | null;
   lang: string;
+  showBUDetails?: boolean;
   getTarget: (metricKey: string) => DashboardTarget | undefined;
 }
 
@@ -38,7 +39,7 @@ function MetricCard({ label, value, unit = "hrs", accent = "#3b82f6", valueColor
   );
 }
 
-export default function ProductionMetrics({ kpis, lang, getTarget }: Props) {
+export default function ProductionMetrics({ kpis, lang, getTarget, showBUDetails = false }: Props) {
   const [narrow, setNarrow] = useState(window.innerWidth < NARROW_BREAKPOINT);
   useEffect(() => {
     const onResize = () => setNarrow(window.innerWidth < NARROW_BREAKPOINT);
@@ -95,9 +96,40 @@ export default function ProductionMetrics({ kpis, lang, getTarget }: Props) {
           <MetricCard key={item.label} {...item} />
         ))}
       </div>
+      {showBUDetails && !!kpis?.mtbf_by_bu?.length && (
+        <div style={{ marginTop: "1rem", overflowX: "auto" }}>
+          <div style={sectionTitle}>{lang === "es" ? "MTBF por BU" : "MTBF by BU"}</div>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8125rem", textAlign: "right" }}>
+            <thead>
+              <tr style={{ color: "var(--color-text-secondary)" }}>
+                <th scope="col" style={{ ...buCell, textAlign: "left" }}>BU</th>
+                <th scope="col" style={buCell}>{lang === "es" ? "Horas operando" : "Operating Hours"}</th>
+                <th scope="col" style={buCell}>Unplanned WR</th>
+                <th scope="col" style={buCell}>MTBF (hrs)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {kpis.mtbf_by_bu.map((row) => (
+                <tr key={row.bu}>
+                  <th scope="row" style={{ ...buCell, textAlign: "left" }}>{BU_LABELS[row.bu] ?? row.bu}</th>
+                  <td style={buCell}>{row.operating_hours.toFixed(2)}</td>
+                  <td style={buCell}>{row.total_failures}</td>
+                  <td style={buCell}>{row.mtbf_hours == null ? "—" : row.mtbf_hours.toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {kpis.mtbf_scope === "plant" && <div style={{ marginTop: "0.5rem", fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>
+            {lang === "es" ? "El total de planta puede incluir WR sin BU asignada." : "Plant totals may include WRs without an assigned BU."}
+          </div>}
+        </div>
+      )}
     </div>
   );
 }
+
+const BU_LABELS: Record<string, string> = { EATON: "Eaton", JOHN_DEERE: "John Deere", VOLVO: "Volvo", CUMMINS: "Cummins", TULC: "TULC", SPEED: "Speed", HARLEY_DAVIDSON: "Harley-Davidson" };
+const buCell: React.CSSProperties = { padding: "0.5rem", borderBottom: "1px solid var(--color-border)" };
 
 const card: React.CSSProperties = {
   background: "var(--color-surface)", border: "1px solid var(--color-border)",
