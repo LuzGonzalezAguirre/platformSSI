@@ -5,6 +5,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from .models import ToolingArea, ToolingSettings
+from . import catalog
 from .area_naming import area_prefix, root_identity, validate_config
 from .naming import revision_label, safe_component
 from .services import record_activity
@@ -16,8 +17,8 @@ FIELDS = ("naming_mode", "area_template", "combined_template", "child_digits")
 class AreaSerializer(serializers.ModelSerializer):
     class Meta:
         model = ToolingArea
-        fields = ("id", "name", "prefix", "is_active", "last_value")
-        read_only_fields = ("id", "last_value")
+        fields = ("id", "qwall_bu_id", "name", "prefix", "is_active", "last_value")
+        read_only_fields = ("id", "qwall_bu_id", "last_value")
 
     def update(self, instance, validated_data):
         for field, value in validated_data.items():
@@ -37,6 +38,24 @@ class AreaSerializer(serializers.ModelSerializer):
         if qs.exists():
             raise ValidationError("Area prefix already exists.")
         return value
+
+
+def source_units():
+    return {int(row["bu_id"]): row["bu_name"] for row in catalog.business_units()}
+
+
+class AreaSourceView(ToolingView):
+    permission_module = "administration"
+    permission_action_map = {"GET": "edit", "OPTIONS": "edit"}
+
+    def get(self, request):
+        return Response({"data": catalog.business_units()})
+
+
+class AreaMappingInput(serializers.Serializer):
+    qwall_bu_id = serializers.IntegerField(min_value=1)
+    prefix = serializers.CharField(max_length=40)
+    is_active = serializers.BooleanField(default=True)
 
 
 class NamingConfigSerializer(serializers.ModelSerializer):
@@ -62,10 +81,19 @@ class AdminAreasView(ToolingView):
 
     @transaction.atomic
     def post(self, request):
+        incoming = AreaMappingInput(data=request.data)
+        incoming.is_valid(raise_exception=True)
+        data = incoming.validated_data
+        units = source_units()
+        bu_id = data["qwall_bu_id"]
+        if bu_id not in units:
+            raise ValidationError({"qwall_bu_id": "Unknown Q-Wall area."})
         ToolingSettings.objects.select_for_update().get(pk=1)
-        serializer = AreaSerializer(data=request.data)
+        if ToolingArea.objects.filter(qwall_bu_id=bu_id).exists():
+            raise ValidationError({"qwall_bu_id": "Area already configured."})
+        serializer = AreaSerializer(data={"name": units[bu_id], "prefix": data["prefix"], "is_active": data["is_active"]})
         serializer.is_valid(raise_exception=True)
-        area = serializer.save()
+        area = serializer.save(qwall_bu_id=bu_id)
         record_activity(actor=request.user, action="AREA_CREATED", details=dict(AreaSerializer(area).data))
         return Response(AreaSerializer(area).data, status=201)
 
@@ -79,9 +107,22 @@ class AdminAreaDetailView(ToolingView):
         ToolingSettings.objects.select_for_update().get(pk=1)
         area = get_object_or_404(ToolingArea.objects.select_for_update(), pk=area_id)
         before = dict(AreaSerializer(area).data)
-        serializer = AreaSerializer(area, data=request.data, partial=True)
+        payload = {key: request.data[key] for key in ("prefix", "is_active") if key in request.data}
+        if area.qwall_bu_id is None:
+            bu_id = serializers.IntegerField(min_value=1).run_validation(request.data.get("qwall_bu_id"))
+            units = source_units()
+            if bu_id not in units:
+                raise ValidationError({"qwall_bu_id": "Unknown Q-Wall area."})
+            if ToolingArea.objects.filter(qwall_bu_id=bu_id).exclude(pk=area.pk).exists():
+                raise ValidationError({"qwall_bu_id": "Area already configured."})
+            payload["name"] = units[bu_id]
+        else:
+            bu_id = area.qwall_bu_id
+            if "qwall_bu_id" in request.data and request.data["qwall_bu_id"] != bu_id:
+                raise ValidationError({"qwall_bu_id": "Area source cannot be changed."})
+        serializer = AreaSerializer(area, data=payload, partial=True)
         serializer.is_valid(raise_exception=True)
-        area = serializer.save()
+        area = serializer.save(qwall_bu_id=bu_id)
         after = dict(AreaSerializer(area).data)
         if before != after:
             record_activity(actor=request.user, action="AREA_UPDATED", details={"before": before, "after": after})

@@ -23,6 +23,7 @@ class ToolingSequence(models.Model):
 
 
 class ToolingArea(models.Model):
+    qwall_bu_id = models.PositiveBigIntegerField(null=True, blank=True, unique=True, editable=False)
     name = models.CharField(max_length=255)
     prefix = models.CharField(max_length=40)
     is_active = models.BooleanField(default=True)

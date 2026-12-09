@@ -33,10 +33,11 @@ export interface ToolingSettings {code_template:string;revision_template:string;
 export type SettingsInput = Pick<ToolingSettings,"code_template"|"revision_template"|"design_root"|"image_root">;
 export interface StorageCheck {configured:boolean;readable:boolean;writable:boolean;status:"ok"|"unconfigured"|"inaccessible"|"write_failed"}
 export type NetworkStorageCheck = StorageCheck & {path:string};
-export interface ToolingArea {id:number;name:string;prefix:string;is_active:boolean;last_value:number}
+export interface ToolingArea {id:number;qwall_bu_id:number|null;name:string;prefix:string;is_active:boolean;last_value:number}
 export interface NamingConfig {naming_mode:"global"|"area"|"combined";area_template:string;combined_template:string;child_digits:number}
-export type AreaInput = Pick<ToolingArea,"name"|"prefix"|"is_active">;
+export type AreaInput = Pick<ToolingArea,"qwall_bu_id"|"prefix"|"is_active">;
 export const toolingApi = {
+  areaSource: () => apiClient.get<{data:BU[]}>(`${base}/settings/areas/source/`).then(r=>r.data.data),
   areas: () => apiClient.get<{naming_mode:NamingConfig["naming_mode"];areas:ToolingArea[]}>(`${base}/catalog/areas/`).then(r=>r.data),
   adminAreas: () => apiClient.get<ToolingArea[]>(`${base}/settings/areas/`).then(r=>r.data),
   saveArea: (data:AreaInput,id?:number) => (id===undefined?apiClient.post<ToolingArea>(`${base}/settings/areas/`,data):apiClient.patch<ToolingArea>(`${base}/settings/areas/${id}/`,data)).then(r=>r.data),

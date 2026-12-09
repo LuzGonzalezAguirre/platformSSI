@@ -2,6 +2,7 @@ from django.urls import path
 from . import views, write_views, file_views, area_views
 
 urlpatterns = [
+    path("settings/areas/source/", area_views.AreaSourceView.as_view()),
     path("catalog/areas/", area_views.AreaCatalogView.as_view()),
     path("settings/areas/", area_views.AdminAreasView.as_view()),
     path("settings/areas/<int:area_id>/", area_views.AdminAreaDetailView.as_view()),
