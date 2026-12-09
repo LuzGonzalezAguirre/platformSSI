@@ -6,7 +6,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from .models import Fixture, FixtureApplication, FixtureRevision, RevisionFile, ToolingSettings
 from .naming import revision_label
-from .services import allocate_fixture_identity, require_active, record_activity
+from .services import require_active, record_activity
+from .area_naming import root_identity
 from .storage import relative_file_path
 from .storage_adapter import configured_root, begin_snapshot, open_file, write_file, cleanup
 
@@ -62,13 +63,15 @@ def write_snapshot(*, fixture, number, reason, actor, uploads, previous, exclude
     return revision
 
 
-def create_fixture(*, name, description, applications, actor, uploads):
+def create_fixture(*, name, description, applications, actor, uploads, area_id=None):
     checked = checked_uploads(uploads)
     directories = []
     try:
         with transaction.atomic(durable=True):
-            sequence, code, template = allocate_fixture_identity()
+            settings = ToolingSettings.objects.select_for_update().get(pk=1)
+            sequence, code, template, area, scoped = root_identity(settings, area_id, reserve=True)
             fixture = Fixture.objects.create(sequence=sequence, code=code, revision_template=template,
+                                             area=area, uses_area_sequence=scoped,
                                              name=name, description=description, created_by=actor)
             FixtureApplication.objects.bulk_create([FixtureApplication(fixture=fixture, **a) for a in applications])
             write_snapshot(fixture=fixture, number=1, reason="Initial registration", actor=actor,

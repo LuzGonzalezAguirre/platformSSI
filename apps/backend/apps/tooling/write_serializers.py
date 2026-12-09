@@ -25,6 +25,10 @@ class FixtureInput(serializers.Serializer):
     applications = ApplicationInput(many=True, allow_empty=False)
 
 
+class FixtureCreateInput(FixtureInput):
+    area_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+
+
 class RevisionInput(serializers.Serializer):
     reason = serializers.CharField()
     base_revision = serializers.IntegerField(min_value=1)

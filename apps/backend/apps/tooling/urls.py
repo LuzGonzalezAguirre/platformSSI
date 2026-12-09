@@ -1,7 +1,12 @@
 from django.urls import path
-from . import views, write_views, file_views
+from . import views, write_views, file_views, area_views
 
 urlpatterns = [
+    path("catalog/areas/", area_views.AreaCatalogView.as_view()),
+    path("settings/areas/", area_views.AdminAreasView.as_view()),
+    path("settings/areas/<int:area_id>/", area_views.AdminAreaDetailView.as_view()),
+    path("settings/naming/", area_views.NamingConfigView.as_view()),
+    path("settings/naming/preview/", area_views.NamingConfigPreviewView.as_view()),
     path("fixtures/<int:fixture_id>/revisions/<int:revision_id>/files/<int:file_id>/download/", file_views.RevisionFileDownloadView.as_view()),
     path("fixtures/<int:fixture_id>/revisions/<int:revision_id>/download/", file_views.RevisionZipDownloadView.as_view()),
     path("fixtures/<int:fixture_id>/images/", file_views.ReferenceImagesView.as_view()),

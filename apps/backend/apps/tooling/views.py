@@ -15,6 +15,7 @@ from apps.permissions.services import PermissionService
 from . import catalog
 from .models import Fixture, FixtureRevision, ReferenceImage, ToolingSettings, ToolingSequence, ToolingAuditLog
 from .naming import fixture_code, revision_label, safe_component
+from .area_naming import root_identity
 from .serializers import (FixtureSerializer, FixtureDetailSerializer, ActivitySerializer,
                           SettingsSerializer, ActivationSerializer)
 from .services import set_fixture_active, record_activity
@@ -120,9 +121,12 @@ class PartNumbersView(ToolingView):
 class NamingPreviewView(ToolingView):
     def get(self, request):
         obj = ToolingSettings.objects.get(pk=1)
-        number = ToolingSequence.objects.get(pk=1).last_value + 1
-        code = fixture_code(obj.code_template, number)
-        label = revision_label(obj.revision_template, 1)
+        area_id = serializers.IntegerField(min_value=1, allow_null=True).run_validation(request.query_params.get("area_id"))
+        try:
+            number, code, template, _, _ = root_identity(obj, area_id)
+            label = revision_label(template, 1)
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.messages)
         return Response({"code": code, "revision": label, "full_name": f"{code}_{label}",
                          "is_reserved": False})
 

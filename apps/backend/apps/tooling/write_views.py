@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 from apps.permissions.drf import HasMappedModulePermission
 from .models import Fixture
 from .serializers import RevisionSerializer
-from .write_serializers import FixtureInput, RevisionInput, resolve_applications
+from .write_serializers import FixtureInput, FixtureCreateInput, RevisionInput, resolve_applications
 from .revision_service import create_fixture, create_revision, update_fixture
 
 logger = logging.getLogger(__name__)
@@ -49,7 +49,7 @@ class WriteView(APIView):
 class CreateFixtureView(WriteView):
     def post(self, request):
         metadata, uploads = multipart_data(request)
-        serializer = FixtureInput(data=metadata)
+        serializer = FixtureCreateInput(data=metadata)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         data["applications"] = resolve_applications(data["applications"])

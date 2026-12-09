@@ -7,6 +7,10 @@ from django.core.exceptions import ValidationError
 class ToolingSettings(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     code_template = models.CharField(max_length=200, default="fix_SSI_{sequence:03d}")
+    naming_mode = models.CharField(max_length=12, choices=[("global", "Global"), ("area", "Area"), ("combined", "Combined")], default="global")
+    area_template = models.CharField(max_length=200, default="{area}-{sequence:03d}")
+    combined_template = models.CharField(max_length=200, default="fix_{area}_{sequence:03d}")
+    child_digits = models.PositiveSmallIntegerField(default=2)
     revision_template = models.CharField(max_length=100, default="rev.{revision}")
     design_root = models.CharField(max_length=500, blank=True)
     image_root = models.CharField(max_length=500, blank=True)

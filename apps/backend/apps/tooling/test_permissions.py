@@ -3,9 +3,16 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 from apps.permissions.drf import HasMappedModulePermission
-from . import views, file_views, write_views
+from . import views, file_views, write_views, area_views
 
 CASES = [
+    (area_views.AreaCatalogView, "GET", "tooling", "view", {}),
+    (area_views.AdminAreasView, "GET", "administration", "edit", {}),
+    (area_views.AdminAreasView, "POST", "administration", "edit", {}),
+    (area_views.AdminAreaDetailView, "PATCH", "administration", "edit", {"area_id": 1}),
+    (area_views.NamingConfigView, "GET", "administration", "edit", {}),
+    (area_views.NamingConfigView, "PATCH", "administration", "edit", {}),
+    (area_views.NamingConfigPreviewView, "POST", "administration", "edit", {}),
     (views.FixtureListView, "GET", "tooling", "view", {}),
     (views.FixtureDetailView, "GET", "tooling", "view", {"fixture_id": 1}),
     (views.FixtureActivityView, "GET", "tooling", "view", {"fixture_id": 1}),

@@ -33,7 +33,16 @@ export interface ToolingSettings {code_template:string;revision_template:string;
 export type SettingsInput = Pick<ToolingSettings,"code_template"|"revision_template"|"design_root"|"image_root">;
 export interface StorageCheck {configured:boolean;readable:boolean;writable:boolean;status:"ok"|"unconfigured"|"inaccessible"|"write_failed"}
 export type NetworkStorageCheck = StorageCheck & {path:string};
+export interface ToolingArea {id:number;name:string;prefix:string;is_active:boolean;last_value:number}
+export interface NamingConfig {naming_mode:"global"|"area"|"combined";area_template:string;combined_template:string;child_digits:number}
+export type AreaInput = Pick<ToolingArea,"name"|"prefix"|"is_active">;
 export const toolingApi = {
+  areas: () => apiClient.get<{naming_mode:NamingConfig["naming_mode"];areas:ToolingArea[]}>(`${base}/catalog/areas/`).then(r=>r.data),
+  adminAreas: () => apiClient.get<ToolingArea[]>(`${base}/settings/areas/`).then(r=>r.data),
+  saveArea: (data:AreaInput,id?:number) => (id===undefined?apiClient.post<ToolingArea>(`${base}/settings/areas/`,data):apiClient.patch<ToolingArea>(`${base}/settings/areas/${id}/`,data)).then(r=>r.data),
+  namingConfig: () => apiClient.get<NamingConfig>(`${base}/settings/naming/`).then(r=>r.data),
+  saveNaming: (data:NamingConfig) => apiClient.patch<NamingConfig>(`${base}/settings/naming/`,data).then(r=>r.data),
+  namingPreview: (data:NamingConfig,area_id:number|null) => apiClient.post<{code:string;child:string;full_name:string;next_sequence:string}>(`${base}/settings/naming/preview/`,{...data,area_id}).then(r=>r.data),
   networkTest: () => apiClient.post<{design:NetworkStorageCheck;images:NetworkStorageCheck}>(`${base}/settings/network-test/`,{}).then(r=>r.data),
   settings: () => apiClient.get<ToolingSettings>(`${base}/settings/`).then(r=>r.data),
   saveSettings: (data:SettingsInput) => apiClient.patch<ToolingSettings>(`${base}/settings/`,data).then(r=>r.data),
@@ -47,9 +56,9 @@ export const toolingApi = {
   summary: () => apiClient.get<Summary>(`${base}/summary/`).then(r=>r.data),
   units: () => apiClient.get<{data: BU[]}>(`${base}/catalog/business-units/`).then(r=>r.data.data),
   parts: (bu_id: number) => apiClient.get<{data: PN[]}>(`${base}/catalog/part-numbers/`, {params:{bu_id}}).then(r=>r.data.data),
-  preview: () => apiClient.get<{code:string; revision:string; full_name:string}>(`${base}/naming-preview/`).then(r=>r.data),
+  preview: (area_id?:number) => apiClient.get<{code:string; revision:string; full_name:string}>(`${base}/naming-preview/`,{params:{area_id}}).then(r=>r.data),
   detail: (id:number) => apiClient.get<FixtureDetail>(`${base}/fixtures/${id}/`).then(r=>r.data),
-  create: (metadata:{name:string;description:string;applications:ApplicationInput[]}, uploads:Upload[]) => {
+  create: (metadata:{name:string;description:string;applications:ApplicationInput[];area_id?:number}, uploads:Upload[]) => {
     const form = new FormData();
     form.append("metadata", JSON.stringify(metadata));
     uploads.forEach(({file,path})=>{form.append("files",file);form.append("paths",path);});

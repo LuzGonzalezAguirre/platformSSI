@@ -2,7 +2,7 @@
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from .models import Fixture
+from .models import Fixture, ToolingSettings
 from .naming import safe_component, revision_label
 
 
@@ -26,10 +26,12 @@ def effectively_active(fixture):
     return all(node.is_active for node in ancestry(fixture))
 
 
-def allocate_child_identity(parent_id, *, digits=2):
+def allocate_child_identity(parent_id, *, digits=None):
     """Allocate under a parent row lock; caller must create the child atomically."""
     if not transaction.get_connection().in_atomic_block:
         raise RuntimeError("Child allocation requires an atomic transaction.")
+    if digits is None:
+        digits = ToolingSettings.objects.get(pk=1).child_digits
     if type(digits) is not int or not 1 <= digits <= 9:
         raise ValidationError("Invalid component sequence width.")
     parent = Fixture.objects.select_for_update().get(pk=parent_id)
