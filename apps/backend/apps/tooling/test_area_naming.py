@@ -53,6 +53,8 @@ class AreaNamingTests(TestCase):
         first = self.create(self.jd)
         self.jd.prefix = "DEERE"
         self.jd.save()
+        self.jd.refresh_from_db()
+        self.assertEqual(self.jd.last_value, 1)
         self.assertEqual(self.create(self.jd).code, "DEERE-002")
         first.refresh_from_db()
         self.assertEqual(first.code, "JD-001")
@@ -69,3 +71,20 @@ class AreaNamingTests(TestCase):
             self.create(self.jd)
             raise RuntimeError("rollback")
         self.assertEqual(self.create(self.jd).code, "JD-001")
+
+    def test_allocator_recovers_stale_counter(self):
+        self.settings.naming_mode = "area"
+        self.assertEqual(self.create(self.jd).code, "JD-001")
+        ToolingArea.objects.filter(pk=self.jd.pk).update(last_value=0, prefix="DEERE")
+        self.assertEqual(self.create(self.jd).code, "DEERE-002")
+
+    def test_area_serializer_preserves_counter(self):
+        from .area_views import AreaSerializer
+        self.settings.naming_mode = "area"
+        self.create(self.jd)
+        serializer = AreaSerializer(self.jd, data={"prefix": "DEERE"}, partial=True)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        self.jd.refresh_from_db()
+        self.assertEqual(self.jd.last_value, 1)
+        self.assertEqual(self.create(self.jd).code, "DEERE-002")

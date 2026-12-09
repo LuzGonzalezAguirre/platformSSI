@@ -34,6 +34,14 @@ class ToolingArea(models.Model):
         ]
 
 
+    def save(self, *args, **kwargs):
+        # Metadata edits must not overwrite a counter allocated by another instance.
+        # Only the allocator explicitly writes last_value under a row lock.
+        if not self._state.adding and kwargs.get("update_fields") is None:
+            kwargs["update_fields"] = ["name", "prefix", "is_active"]
+        super().save(*args, **kwargs)
+
+
 class Fixture(models.Model):
     code = models.CharField(max_length=200, unique=True, editable=False)
     sequence = models.PositiveBigIntegerField(editable=False)

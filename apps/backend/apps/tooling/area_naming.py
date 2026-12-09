@@ -3,6 +3,7 @@ import re
 from string import Formatter
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Max
 from .models import Fixture, ToolingArea, ToolingSequence, ToolingSettings
 from .naming import SAFE_FORMAT, fixture_code, revision_label, safe_component
 
@@ -48,7 +49,11 @@ def root_identity(settings, area_id=None, *, reserve=False):
     if scoped and area is None:
         raise ValidationError("Select an active area.")
     counter = area if scoped else (ToolingSequence.objects.select_for_update() if reserve else ToolingSequence.objects).get(pk=1)
-    number = counter.last_value + 1
+    existing = Fixture.objects.filter(parent__isnull=True, uses_area_sequence=scoped)
+    if scoped:
+        existing = existing.filter(area=area)
+    highest = existing.aggregate(value=Max("sequence"))["value"] or 0
+    number = max(counter.last_value, highest) + 1
     label = revision_label(settings.revision_template, 1)
     # A changed template or prefix may collide with a historical code in another scope.
     # Skip occupied identities without ever changing the previous record.

@@ -19,6 +19,13 @@ class AreaSerializer(serializers.ModelSerializer):
         fields = ("id", "name", "prefix", "is_active", "last_value")
         read_only_fields = ("id", "last_value")
 
+    def update(self, instance, validated_data):
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        if validated_data:
+            instance.save(update_fields=list(validated_data))
+        return instance
+
     def validate_prefix(self, value):
         try:
             value = area_prefix(value)
