@@ -22,20 +22,19 @@ export default function ToolingSettingsPage(){
         setSaved(r);
         const initial={code_template:r.code_template,revision_template:r.revision_template,design_root:r.design_root,image_root:r.image_root};
         setDraft(initial);
-        if(r.design_root&&r.image_root)return;
-        // Suggest the configured network roots only for unset fields.
-        // Existing saved paths and historical storage locations are not changed.
+        // Prefer the proxy network roots on entry, even if local roots were saved.
+        // Persist only after the administrator explicitly saves.
         setNetworkBusy(true);
         try{
           const network=await toolingApi.networkTest();
           if(!live)return;
           setDraft(current=>current?{
             ...current,
-            design_root:current.design_root||(network.design.configured?network.design.path:""),
-            image_root:current.image_root||(network.images.configured?network.images.path:""),
+            design_root:network.design.configured&&network.design.path?network.design.path:current.design_root,
+            image_root:network.images.configured&&network.images.path?network.images.path:current.image_root,
           }:current);
           // Do not display diagnostics for a different, previously saved root.
-          setDiagnostics(!r.design_root&&!r.image_root?{design:network.design,images:network.images}:null);
+          setDiagnostics(network.design.configured&&network.design.path&&network.images.configured&&network.images.path?{design:network.design,images:network.images}:null);
         }catch{if(live)setError(l("networkError"));}
         finally{if(live)setNetworkBusy(false);}
       }catch{if(live)setError(l("loadError"));}
@@ -46,7 +45,7 @@ export default function ToolingSettingsPage(){
   async function loadNetworkPaths(){if(busy||testing||networkBusy)return;setNetworkBusy(true);setError("");setNotice("");setDiagnostics(null);try{const r=await toolingApi.networkTest();setDraft(old=>old?{...old,design_root:r.design.path,image_root:r.images.path}:old);setDiagnostics({design:r.design,images:r.images});}catch{setError(l("networkError"));}finally{setNetworkBusy(false);}}
   function change(key:keyof SettingsInput,value:string){setDraft(old=>old?{...old,[key]:value}:null);setNotice("");setError("");if(key==="design_root"||key==="image_root")setDiagnostics(null);}
   const dirty=!!draft&&!!saved&&Object.keys(draft).some(k=>draft[k as keyof SettingsInput]!==saved[k as keyof SettingsInput]);
-  async function save(e:React.FormEvent){e.preventDefault();if(!draft||busy||testing||networkBusy)return;setBusy(true);setError("");setNotice("");try{const r=await toolingApi.saveSettings({design_root:draft.design_root,image_root:draft.image_root});setSaved(r);setDraft({code_template:r.code_template,revision_template:r.revision_template,design_root:r.design_root,image_root:r.image_root});setNotice(l("saved"));setRetry(n=>n+1);}catch{setError(l("saveError"));}finally{setBusy(false);}}
+  async function save(e:React.FormEvent){e.preventDefault();if(!draft||busy||testing||networkBusy)return;setBusy(true);setError("");setNotice("");try{const r=await toolingApi.saveSettings({design_root:draft.design_root,image_root:draft.image_root});setSaved(r);setDraft({code_template:r.code_template,revision_template:r.revision_template,design_root:r.design_root,image_root:r.image_root});setNotice(l("saved"));}catch{setError(l("saveError"));}finally{setBusy(false);}}
   async function test(){if(!draft||testing||busy||networkBusy)return;setTesting(true);setDiagnostics(null);setError("");try{setDiagnostics(await toolingApi.storageTest({design_root:draft.design_root,image_root:draft.image_root}));}catch{setError(l("testError"));}finally{setTesting(false);}}
   return <div className="tl-page tl-settings"><header className="tl-row"><div><h1><Settings2 size={21}/> {l("title")}</h1><p>{l("subtitle")}</p></div></header>
   {error&&<p className="tl-error" role="alert">{error} {!draft&&<button onClick={()=>setRetry(n=>n+1)}>{t("tooling.retry")}</button>}</p>}{notice&&<p className="tl-notice" role="status">{notice}</p>}
