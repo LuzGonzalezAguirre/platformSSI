@@ -6,6 +6,9 @@ from apps.permissions.drf import HasMappedModulePermission
 from . import views, file_views, write_views, area_views
 
 CASES = [
+    (views.ComponentListView, "GET", "tooling", "view", {"fixture_id": 1}),
+    (views.ComponentPreviewView, "GET", "tooling", "view", {"fixture_id": 1}),
+    (write_views.CreateComponentView, "POST", "tooling", "create", {"fixture_id": 1}),
     (area_views.AreaSourceView, "GET", "administration", "edit", {}),
     (area_views.AreaCatalogView, "GET", "tooling", "view", {}),
     (area_views.AdminAreasView, "GET", "administration", "edit", {}),

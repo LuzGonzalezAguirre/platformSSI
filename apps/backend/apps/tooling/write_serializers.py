@@ -26,7 +26,18 @@ class FixtureInput(serializers.Serializer):
 
 
 class FixtureCreateInput(FixtureInput):
+    grouping = serializers.BooleanField(default=False)
     area_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+
+
+class ComponentInput(serializers.Serializer):
+    name = serializers.CharField(max_length=255)
+    description = serializers.CharField()
+    quantity = serializers.IntegerField(min_value=1, max_value=2147483647)
+
+
+class ComponentCreateInput(ComponentInput):
+    grouping = serializers.BooleanField(default=False)
 
 
 class RevisionInput(serializers.Serializer):

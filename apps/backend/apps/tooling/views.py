@@ -16,6 +16,7 @@ from . import catalog
 from .models import Fixture, FixtureRevision, ReferenceImage, ToolingSettings, ToolingSequence, ToolingAuditLog
 from .naming import fixture_code, revision_label, safe_component
 from .area_naming import root_identity
+from .hierarchy import child_preview
 from .serializers import (FixtureSerializer, FixtureDetailSerializer, ActivitySerializer,
                           SettingsSerializer, ActivationSerializer)
 from .services import set_fixture_active, record_activity
@@ -32,7 +33,7 @@ class ToolingView(APIView):
 
 def fixture_queryset():
     latest = FixtureRevision.objects.filter(fixture_id=OuterRef("pk")).order_by("-number")
-    return Fixture.objects.select_related("created_by").prefetch_related("applications", Prefetch("images", queryset=ReferenceImage.objects.filter(is_active=True).order_by("pk"))).annotate(
+    return Fixture.objects.select_related("created_by", "parent").prefetch_related("applications", Prefetch("images", queryset=ReferenceImage.objects.filter(is_active=True).order_by("pk"))).annotate(
         current_revision_id=Subquery(latest.values("pk")[:1]),
         current_revision_number=Subquery(latest.values("number")[:1]),
         current_revision_label=Subquery(latest.values("label")[:1]),
@@ -70,6 +71,23 @@ class FixtureDetailView(ToolingView):
             "revisions__files", "revisions__created_by",
         ), pk=fixture_id)
         return Response(FixtureDetailSerializer(obj).data)
+
+
+class ComponentListView(ToolingView):
+    def get(self, request, fixture_id):
+        get_object_or_404(Fixture, pk=fixture_id)
+        return Response(FixtureSerializer(fixture_queryset().filter(parent_id=fixture_id).order_by("sequence"), many=True).data)
+
+
+class ComponentPreviewView(ToolingView):
+    def get(self, request, fixture_id):
+        parent = get_object_or_404(Fixture, pk=fixture_id)
+        try:
+            _, code, template = child_preview(parent, ToolingSettings.objects.get(pk=1).child_digits)
+            label = revision_label(template, 1)
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.messages)
+        return Response({"code": code, "revision": label, "full_name": f"{code}_{label}"})
 
 
 class FixtureActivityView(generics.ListAPIView):

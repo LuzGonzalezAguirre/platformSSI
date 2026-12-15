@@ -17,6 +17,7 @@ from rest_framework.response import Response
 
 from .models import Fixture, FixtureRevision, RevisionFile, ReferenceImage, ToolingSettings
 from .services import record_activity
+from .hierarchy import effectively_active, lock_lineage
 from .storage import relative_file_path
 from .storage_adapter import configured_root, open_file, write_file, local_path, is_network
 from .serializers import ImageSerializer
@@ -29,7 +30,7 @@ IMAGE_CONTENT_TYPES = {extension: mime for extension, mime in IMAGE_TYPES.values
 
 
 def ensure_active(fixture):
-    if not fixture.is_active:
+    if not (effectively_active(fixture) if isinstance(fixture, Fixture) else fixture.is_active):
         raise PermissionDenied("Fixture is inactive.")
 
 
@@ -80,7 +81,7 @@ class RevisionFileDownloadView(ToolingView):
 
     @transaction.atomic
     def get(self, request, fixture_id, revision_id, file_id):
-        fixture = get_object_or_404(Fixture.objects.select_for_update(), pk=fixture_id)
+        fixture = lock_lineage(get_object_or_404(Fixture, pk=fixture_id).pk)
         ensure_active(fixture)
         revision = get_object_or_404(FixtureRevision, pk=revision_id, fixture=fixture)
         file = get_object_or_404(RevisionFile, pk=file_id, revision=revision)
@@ -106,9 +107,11 @@ class RevisionZipDownloadView(ToolingView):
 
     @transaction.atomic
     def get(self, request, fixture_id, revision_id):
-        fixture = get_object_or_404(Fixture.objects.select_for_update(), pk=fixture_id)
+        fixture = lock_lineage(get_object_or_404(Fixture, pk=fixture_id).pk)
         ensure_active(fixture)
         revision = get_object_or_404(FixtureRevision, pk=revision_id, fixture=fixture)
+        if not revision.files.exists():
+            raise ValidationError("This revision has no design files.")
         stream = tempfile.TemporaryFile()
         try:
             with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
@@ -141,7 +144,7 @@ class ReferenceImagesView(ToolingView):
         images = []
         try:
             with transaction.atomic(durable=True):
-                fixture = get_object_or_404(Fixture.objects.select_for_update(), pk=fixture_id)
+                fixture = lock_lineage(get_object_or_404(Fixture, pk=fixture_id).pk)
                 ensure_active(fixture)
                 settings = ToolingSettings.objects.get(pk=1)
                 root = configured_root(settings.image_root, "images")
@@ -190,7 +193,7 @@ class ReferenceImageRemoveView(ToolingView):
 
     @transaction.atomic
     def post(self, request, fixture_id, image_id):
-        fixture = get_object_or_404(Fixture.objects.select_for_update(), pk=fixture_id)
+        fixture = lock_lineage(get_object_or_404(Fixture, pk=fixture_id).pk)
         ensure_active(fixture)
         image = get_object_or_404(ReferenceImage, fixture=fixture, pk=image_id)
         if image.is_active:

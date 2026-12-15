@@ -1,4 +1,4 @@
-"""Phase 1 hierarchy primitives. No component write endpoints are exposed yet."""
+"""Hierarchy primitives and non-reserving child previews."""
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
@@ -26,22 +26,41 @@ def effectively_active(fixture):
     return all(node.is_active for node in ancestry(fixture))
 
 
+def child_preview(parent, digits):
+    if type(digits) is not int or not 1 <= digits <= 9:
+        raise ValidationError("Invalid component sequence width.")
+    if not effectively_active(parent):
+        raise ValidationError("Parent hierarchy is inactive.")
+    number = parent.last_child_sequence + 1
+    while True:
+        code = safe_component(f"{parent.code}-{number:0{digits}d}")
+        safe_component(f"{code}_{revision_label(parent.revision_template, 1)}")
+        if not Fixture.objects.filter(code__iexact=code).exists():
+            return number, code, parent.revision_template
+        number += 1
+
+
+def lock_lineage(fixture_id):
+    """Lock ancestors root-first. All hierarchy mutations share this order."""
+    fixture = Fixture.objects.get(pk=fixture_id)
+    ids = [node.pk for node in ancestry(fixture)]
+    locked = {}
+    for pk in reversed(ids):
+        locked[pk] = Fixture.objects.select_for_update().get(pk=pk)
+        node = locked[pk]
+        if node.parent_id is not None:
+            node.parent = locked[node.parent_id]
+    return locked[fixture_id]
+
+
 def allocate_child_identity(parent_id, *, digits=None):
     """Allocate under a parent row lock; caller must create the child atomically."""
     if not transaction.get_connection().in_atomic_block:
         raise RuntimeError("Child allocation requires an atomic transaction.")
     if digits is None:
         digits = ToolingSettings.objects.get(pk=1).child_digits
-    if type(digits) is not int or not 1 <= digits <= 9:
-        raise ValidationError("Invalid component sequence width.")
-    parent = Fixture.objects.select_for_update().get(pk=parent_id)
-    if not effectively_active(parent):
-        raise ValidationError("Parent hierarchy is inactive.")
-    number = parent.last_child_sequence + 1
-    code = safe_component(f"{parent.code}-{number:0{digits}d}")
-    safe_component(f"{code}_{revision_label(parent.revision_template, 1)}")
-    if Fixture.objects.filter(code__iexact=code).exists():
-        raise ValidationError("Generated component code already exists.")
+    parent = lock_lineage(parent_id)
+    number, code, template = child_preview(parent, digits)
     parent.last_child_sequence = number
     parent.save(update_fields=["last_child_sequence"])
-    return number, code, parent.revision_template
+    return number, code, template

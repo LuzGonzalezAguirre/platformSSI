@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from .hierarchy import ancestry, effectively_active, root_fixture
 from .models import Fixture, FixtureApplication, FixtureRevision, RevisionFile, ReferenceImage, ToolingAuditLog, ToolingSettings
 
 
@@ -34,7 +35,15 @@ class ImageSerializer(serializers.ModelSerializer):
 
 
 class FixtureSerializer(serializers.ModelSerializer):
-    applications = ApplicationSerializer(many=True, read_only=True)
+    applications = serializers.SerializerMethodField()
+    effective_active = serializers.SerializerMethodField()
+    parent_code = serializers.CharField(source="parent.code", read_only=True, default=None)
+
+    def get_applications(self, obj):
+        return ApplicationSerializer(root_fixture(obj).applications.all(), many=True).data
+
+    def get_effective_active(self, obj):
+        return effectively_active(obj)
     images = ImageSerializer(many=True, read_only=True)
     current_revision = serializers.SerializerMethodField()
     created_by_name = serializers.StringRelatedField(source="created_by")
@@ -46,16 +55,21 @@ class FixtureSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Fixture
-        fields = ("id", "code", "name", "description", "is_active", "created_at", "updated_at",
+        fields = ("id", "code", "name", "description", "is_active", "effective_active", "parent", "parent_code", "quantity", "created_at", "updated_at",
                   "created_by", "created_by_name", "applications", "current_revision", "images")
         read_only_fields = fields
 
 
 class FixtureDetailSerializer(FixtureSerializer):
     revisions = RevisionSerializer(many=True, read_only=True)
+    accumulated_quantity = serializers.SerializerMethodField()
+
+    def get_accumulated_quantity(self, obj):
+        from math import prod
+        return str(prod(node.quantity for node in ancestry(obj)))
 
     class Meta(FixtureSerializer.Meta):
-        fields = FixtureSerializer.Meta.fields + ("revisions",)
+        fields = FixtureSerializer.Meta.fields + ("revisions", "accumulated_quantity")
         read_only_fields = fields
 
 

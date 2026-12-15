@@ -1,5 +1,12 @@
 {
   "tooling": {
+    "components": "Components",
+    "addComponent": "Add component",
+    "noComponents": "No components registered.",
+    "quantity": "Quantity per parent",
+    "totalQuantity": "Total quantity",
+    "grouping": "Allow registration without design files (assembly grouping)",
+    "inheritedApplications": "Customer, part numbers, station and equipment are inherited from the root assembly.",
     "namingAreas": {
       "separator": "Separator",
       "catalog": "Area catalog",

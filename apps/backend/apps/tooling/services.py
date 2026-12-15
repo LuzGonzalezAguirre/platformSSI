@@ -4,6 +4,7 @@ from django.db import transaction
 
 from .models import Fixture, ToolingSequence, ToolingSettings, ToolingAuditLog
 from .naming import fixture_code, revision_label
+from .hierarchy import effectively_active, lock_lineage
 
 
 def allocate_fixture_identity():
@@ -27,7 +28,7 @@ def allocate_fixture_identity():
 
 
 def require_active(fixture):
-    if not fixture.is_active:
+    if not effectively_active(fixture):
         raise ValidationError("Fixture is inactive.", code="fixture_inactive")
 
 
@@ -39,7 +40,7 @@ def record_activity(*, actor, action, fixture=None, details=None):
 
 @transaction.atomic
 def set_fixture_active(*, fixture_id, active, actor):
-    fixture = Fixture.objects.select_for_update().get(pk=fixture_id)
+    fixture = lock_lineage(fixture_id)
     if fixture.is_active != active:
         fixture.is_active = active
         fixture.save(update_fields=["is_active", "updated_at"])

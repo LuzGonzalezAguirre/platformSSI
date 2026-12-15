@@ -20,11 +20,11 @@ export interface BU { bu_id: number; bu_name: string }
 export interface PN { pn_id: number; ssiPN: string; bu_id: number }
 export interface Application { id: number; customer_key: string; customer_name: string; all_clients: boolean; part_numbers: {pn_id: number; ssiPN: string}[]; station: string; equipment_code: string }
 export interface ApplicationInput { bu_id: number | null; all_clients: boolean; pn_ids: number[]; station: string; equipment_code: string }
-export interface Fixture { id: number; code: string; name: string; description: string; is_active: boolean; created_by_name: string; updated_at: string; applications: Application[]; images: RefImage[]; current_revision: {id: number; number: number; label: string} | null }
+export interface Fixture { id: number; parent:number|null;parent_code:string|null;quantity:number;effective_active:boolean; code: string; name: string; description: string; is_active: boolean; created_by_name: string; updated_at: string; applications: Application[]; images: RefImage[]; current_revision: {id: number; number: number; label: string} | null }
 export interface DesignFile {id: number; relative_path: string; size_bytes: number; sha256: string}
 export interface Revision {id: number; number: number; label: string; reason: string; created_by_name: string; created_at: string; files: DesignFile[]}
 export interface RefImage {id: number; original_name: string}
-export interface FixtureDetail extends Fixture {revisions: Revision[]}
+export interface FixtureDetail extends Fixture {revisions: Revision[];accumulated_quantity:string}
 export interface Page<T> {count: number; next: string | null; previous: string | null; results: T[]}
 export interface Summary {total: number; active: number; inactive: number}
 export interface Upload {file: File; path: string}
@@ -37,6 +37,13 @@ export interface ToolingArea {id:number;qwall_bu_id:number|null;name:string;pref
 export interface NamingConfig {naming_mode:"global"|"area"|"combined";area_template:string;combined_template:string;child_digits:number;code_template:string;revision_template:string}
 export type AreaInput = Pick<ToolingArea,"qwall_bu_id"|"prefix"|"is_active">;
 export const toolingApi = {
+  components: (id:number) => apiClient.get<Fixture[]>(`${base}/fixtures/${id}/components/`).then(r=>r.data),
+  componentPreview: (id:number) => apiClient.get<{code:string;full_name:string}>(`${base}/fixtures/${id}/components/preview/`).then(r=>r.data),
+  createComponent: (id:number, metadata:{name:string;description:string;quantity:number;grouping:boolean}, uploads:Upload[]) => {
+    const form=new FormData();form.append("metadata",JSON.stringify(metadata));
+    uploads.forEach(({file,path})=>{form.append("files",file);form.append("paths",path);});
+    return apiClient.post<{id:number;code:string}>(`${base}/fixtures/${id}/components/create/`,form,{headers:{"Content-Type":"multipart/form-data"}}).then(r=>r.data);
+  },
   areaSource: () => apiClient.get<{data:BU[]}>(`${base}/settings/areas/source/`).then(r=>r.data.data),
   areas: () => apiClient.get<{naming_mode:NamingConfig["naming_mode"];areas:ToolingArea[]}>(`${base}/catalog/areas/`).then(r=>r.data),
   adminAreas: () => apiClient.get<ToolingArea[]>(`${base}/settings/areas/`).then(r=>r.data),
@@ -49,7 +56,7 @@ export const toolingApi = {
   saveSettings: (data:Partial<SettingsInput>) => apiClient.patch<ToolingSettings>(`${base}/settings/`,data).then(r=>r.data),
   settingsPreview: (data:Pick<SettingsInput,"code_template"|"revision_template">) => apiClient.post<{full_name:string;next_sequence:string}>(`${base}/settings/preview/`,data).then(r=>r.data),
   storageTest: (data:Pick<SettingsInput,"design_root"|"image_root">) => apiClient.post<{design:StorageCheck;images:StorageCheck}>(`${base}/settings/storage-test/`,data).then(r=>r.data),
-  update: (id:number, data:{name:string;description:string;applications:ApplicationInput[]}) => apiClient.put(`${base}/fixtures/${id}/edit/`,data).then(r=>r.data),
+  update: (id:number, data:{name:string;description:string;applications?:ApplicationInput[];quantity?:number}) => apiClient.put(`${base}/fixtures/${id}/edit/`,data).then(r=>r.data),
   activation: (id:number,is_active:boolean) => apiClient.post(`${base}/fixtures/${id}/activation/`,{is_active}).then(r=>r.data),
   removeImage: (id:number,image:number) => apiClient.post(`${base}/fixtures/${id}/images/${image}/remove/`,{}).then(r=>r.data),
   activity: (id:number,page:number) => apiClient.get<Page<ActivityEvent>>(`${base}/fixtures/${id}/activity/`,{params:{page}}).then(r=>r.data),
@@ -59,7 +66,7 @@ export const toolingApi = {
   parts: (bu_id: number) => apiClient.get<{data: PN[]}>(`${base}/catalog/part-numbers/`, {params:{bu_id}}).then(r=>r.data.data),
   preview: (area_id?:number) => apiClient.get<{code:string; revision:string; full_name:string}>(`${base}/naming-preview/`,{params:{area_id}}).then(r=>r.data),
   detail: (id:number) => apiClient.get<FixtureDetail>(`${base}/fixtures/${id}/`).then(r=>r.data),
-  create: (metadata:{name:string;description:string;applications:ApplicationInput[];area_id?:number}, uploads:Upload[]) => {
+  create: (metadata:{name:string;description:string;applications:ApplicationInput[];area_id?:number;grouping?:boolean}, uploads:Upload[]) => {
     const form = new FormData();
     form.append("metadata", JSON.stringify(metadata));
     uploads.forEach(({file,path})=>{form.append("files",file);form.append("paths",path);});

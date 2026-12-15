@@ -8,6 +8,7 @@ from .models import Fixture, FixtureApplication, FixtureRevision, RevisionFile, 
 from .naming import revision_label
 from .services import require_active, record_activity
 from .area_naming import root_identity
+from .hierarchy import allocate_child_identity, lock_lineage
 from .storage import relative_file_path
 from .storage_adapter import configured_root, begin_snapshot, open_file, write_file, cleanup
 
@@ -23,9 +24,9 @@ def checked_uploads(uploads):
     return result
 
 
-def write_snapshot(*, fixture, number, reason, actor, uploads, previous, excluded, created_dirs):
+def write_snapshot(*, fixture, number, reason, actor, uploads, previous, excluded, created_dirs, allow_empty=False):
     settings = ToolingSettings.objects.get(pk=1)
-    root = configured_root(settings.design_root, "design")
+    root = None
     label = revision_label(fixture.revision_template, number)
     relative_directory = f"{fixture.code}/{fixture.code}_{label}"
     old_files = {f.path_key: f for f in previous.files.all()} if previous else {}
@@ -35,14 +36,17 @@ def write_snapshot(*, fixture, number, reason, actor, uploads, previous, exclude
     if excluded_keys.intersection(uploads):
         raise ValidationError("A file cannot be excluded and replaced together.")
     inherited = {key: file for key, file in old_files.items() if key not in excluded_keys and key not in uploads}
-    if not uploads and not excluded_keys:
+    if not uploads and not excluded_keys and not (allow_empty and previous is None):
         raise ValidationError("No design changes were supplied.")
-    if not inherited and not uploads:
+    if not inherited and not uploads and not allow_empty:
         raise ValidationError("At least one design file is required.")
-    operation = begin_snapshot(root, relative_directory, created_dirs)
+    operation = ""
+    if inherited or uploads:
+        root = configured_root(settings.design_root, "design")
+        operation = begin_snapshot(root, relative_directory, created_dirs)
     revision = FixtureRevision.objects.create(
         fixture=fixture, number=number, label=label, reason=reason,
-        storage_root=str(root), relative_directory=relative_directory, created_by=actor,
+        storage_root=str(root) if root is not None else "", relative_directory=relative_directory, created_by=actor,
     )
     if inherited:
         for key, old in inherited.items():
@@ -63,7 +67,7 @@ def write_snapshot(*, fixture, number, reason, actor, uploads, previous, exclude
     return revision
 
 
-def create_fixture(*, name, description, applications, actor, uploads, area_id=None):
+def create_fixture(*, name, description, applications, actor, uploads, area_id=None, grouping=False):
     checked = checked_uploads(uploads)
     directories = []
     try:
@@ -75,11 +79,51 @@ def create_fixture(*, name, description, applications, actor, uploads, area_id=N
                                              name=name, description=description, created_by=actor)
             FixtureApplication.objects.bulk_create([FixtureApplication(fixture=fixture, **a) for a in applications])
             write_snapshot(fixture=fixture, number=1, reason="Initial registration", actor=actor,
-                           uploads=checked, previous=None, excluded=[], created_dirs=directories)
+                           uploads=checked, previous=None, excluded=[], created_dirs=directories, allow_empty=grouping)
         return fixture
     except Exception:
         cleanup(directories)
         raise
+
+
+def create_component(*, parent_id, name, description, quantity, actor, uploads, grouping=False):
+    if type(quantity) is not int or not 1 <= quantity <= 2147483647:
+        raise ValidationError("Quantity must be a positive integer.")
+    checked = checked_uploads(uploads)
+    directories = []
+    try:
+        with transaction.atomic(durable=True):
+            settings = ToolingSettings.objects.select_for_update().get(pk=1)
+            parent = lock_lineage(parent_id)
+            require_active(parent)
+            sequence, code, template = allocate_child_identity(parent_id, digits=settings.child_digits)
+            fixture = Fixture.objects.create(parent=parent, sequence=sequence, code=code,
+                revision_template=template, quantity=quantity, name=name, description=description, created_by=actor)
+            write_snapshot(fixture=fixture, number=1, reason="Initial registration", actor=actor,
+                uploads=checked, previous=None, excluded=[], created_dirs=directories, allow_empty=grouping)
+            record_activity(actor=actor, fixture=parent, action="COMPONENT_ADDED",
+                details={"component": code, "quantity": quantity})
+            parent.save(update_fields=["updated_at"])
+        return fixture
+    except Exception:
+        cleanup(directories)
+        raise
+
+
+@transaction.atomic
+def update_component(*, fixture_id, name, description, quantity, actor):
+    fixture = lock_lineage(fixture_id)
+    require_active(fixture)
+    if not fixture.parent_id or type(quantity) is not int or not 1 <= quantity <= 2147483647:
+        raise ValidationError("Invalid component or quantity.")
+    before = {field: getattr(fixture, field) for field in ("name", "description", "quantity")}
+    after = {"name": name, "description": description, "quantity": quantity}
+    if before != after:
+        for field, value in after.items():
+            setattr(fixture, field, value)
+        fixture.save(update_fields=["name", "description", "quantity", "updated_at"])
+        record_activity(actor=actor, fixture=fixture, action="METADATA_UPDATED", details={"before": before, "after": after})
+    return fixture
 
 
 def create_revision(*, fixture_id, base_revision, reason, actor, uploads, exclude_paths):
@@ -89,7 +133,7 @@ def create_revision(*, fixture_id, base_revision, reason, actor, uploads, exclud
     directories = []
     try:
         with transaction.atomic(durable=True):
-            fixture = Fixture.objects.select_for_update().get(pk=fixture_id)
+            fixture = lock_lineage(fixture_id)
             require_active(fixture)
             previous = fixture.revisions.first()
             if previous is None or previous.number != base_revision:
@@ -106,8 +150,10 @@ def create_revision(*, fixture_id, base_revision, reason, actor, uploads, exclud
 
 @transaction.atomic
 def update_fixture(*, fixture_id, name, description, applications, actor):
-    fixture = Fixture.objects.select_for_update().get(pk=fixture_id)
+    fixture = lock_lineage(fixture_id)
     require_active(fixture)
+    if fixture.parent_id:
+        raise ValidationError("Component applications are inherited from the root.")
     fields = ["customer_key", "customer_name", "all_clients", "part_numbers", "station", "equipment_code"]
     before = {"name": fixture.name, "description": fixture.description,
               "applications": list(fixture.applications.order_by("pk").values(*fields))}

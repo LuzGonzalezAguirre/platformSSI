@@ -1,5 +1,12 @@
 {
   "tooling": {
+    "components": "Componentes",
+    "addComponent": "Agregar componente",
+    "noComponents": "No hay componentes registrados.",
+    "quantity": "Cantidad por padre",
+    "totalQuantity": "Cantidad total",
+    "grouping": "Permitir registro sin archivos de diseño (agrupador de ensamble)",
+    "inheritedApplications": "Cliente, números de parte, estación y equipo se heredan del ensamble principal.",
     "namingAreas": {
       "separator": "Separador",
       "catalog": "Catálogo de áreas",

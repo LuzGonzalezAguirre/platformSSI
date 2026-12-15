@@ -2,6 +2,9 @@ from django.urls import path
 from . import views, write_views, file_views, area_views
 
 urlpatterns = [
+    path("fixtures/<int:fixture_id>/components/", views.ComponentListView.as_view()),
+    path("fixtures/<int:fixture_id>/components/preview/", views.ComponentPreviewView.as_view()),
+    path("fixtures/<int:fixture_id>/components/create/", write_views.CreateComponentView.as_view()),
     path("settings/areas/source/", area_views.AreaSourceView.as_view()),
     path("catalog/areas/", area_views.AreaCatalogView.as_view()),
     path("settings/areas/", area_views.AdminAreasView.as_view()),

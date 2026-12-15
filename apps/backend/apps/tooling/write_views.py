@@ -9,8 +9,8 @@ from rest_framework.views import APIView
 from apps.permissions.drf import HasMappedModulePermission
 from .models import Fixture
 from .serializers import RevisionSerializer
-from .write_serializers import FixtureInput, FixtureCreateInput, RevisionInput, resolve_applications
-from .revision_service import create_fixture, create_revision, update_fixture
+from .write_serializers import FixtureInput, FixtureCreateInput, RevisionInput, ComponentInput, ComponentCreateInput, resolve_applications
+from .revision_service import create_fixture, create_revision, update_fixture, create_component, update_component
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +57,16 @@ class CreateFixtureView(WriteView):
         return Response({"id": fixture.pk, "code": fixture.code}, status=201)
 
 
+class CreateComponentView(WriteView):
+    def post(self, request, fixture_id):
+        get_object_or_404(Fixture, pk=fixture_id)
+        metadata, uploads = multipart_data(request)
+        serializer = ComponentCreateInput(data=metadata)
+        serializer.is_valid(raise_exception=True)
+        fixture = run_service(create_component, parent_id=fixture_id, actor=request.user, uploads=uploads, **serializer.validated_data)
+        return Response({"id": fixture.pk, "code": fixture.code}, status=201)
+
+
 class CreateRevisionView(WriteView):
     permission_action_map = {"POST": "edit", "OPTIONS": "view"}
 
@@ -75,7 +85,12 @@ class UpdateFixtureView(WriteView):
     parser_classes = [JSONParser]
 
     def put(self, request, fixture_id):
-        get_object_or_404(Fixture, pk=fixture_id)
+        existing = get_object_or_404(Fixture, pk=fixture_id)
+        if existing.parent_id:
+            serializer = ComponentInput(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            fixture = run_service(update_component, fixture_id=fixture_id, actor=request.user, **serializer.validated_data)
+            return Response({"id": fixture.pk, "code": fixture.code})
         serializer = FixtureInput(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
