@@ -10,8 +10,39 @@ export default function ToolingSettingsPage(){
   const {t}=useTranslation();const l=(k:string)=>t("tooling.settings."+k);
   const [saved,setSaved]=useState<ToolingSettings|null>(null);const [draft,setDraft]=useState<SettingsInput|null>(null);const [error,setError]=useState("");const [notice,setNotice]=useState("");const [busy,setBusy]=useState(false);const [retry,setRetry]=useState(0);
   const [diagnostics,setDiagnostics]=useState<{design:StorageCheck;images:StorageCheck}|null>(null);const [testing,setTesting]=useState(false);
-  useEffect(()=>{let live=true;setError("");toolingApi.settings().then(r=>{if(live){setSaved(r);setDraft({code_template:r.code_template,revision_template:r.revision_template,design_root:r.design_root,image_root:r.image_root});}}).catch(()=>{if(live)setError(l("loadError"));});return()=>{live=false;};},[retry]);
   const [networkBusy,setNetworkBusy]=useState(false);
+  useEffect(()=>{
+    let live=true;
+    setError("");
+    setNetworkBusy(false);
+    async function load(){
+      try{
+        const r=await toolingApi.settings();
+        if(!live)return;
+        setSaved(r);
+        const initial={code_template:r.code_template,revision_template:r.revision_template,design_root:r.design_root,image_root:r.image_root};
+        setDraft(initial);
+        if(r.design_root&&r.image_root)return;
+        // Suggest the configured network roots only for unset fields.
+        // Existing saved paths and historical storage locations are not changed.
+        setNetworkBusy(true);
+        try{
+          const network=await toolingApi.networkTest();
+          if(!live)return;
+          setDraft(current=>current?{
+            ...current,
+            design_root:current.design_root||(network.design.configured?network.design.path:""),
+            image_root:current.image_root||(network.images.configured?network.images.path:""),
+          }:current);
+          // Do not display diagnostics for a different, previously saved root.
+          setDiagnostics(!r.design_root&&!r.image_root?{design:network.design,images:network.images}:null);
+        }catch{if(live)setError(l("networkError"));}
+        finally{if(live)setNetworkBusy(false);}
+      }catch{if(live)setError(l("loadError"));}
+    }
+    void load();
+    return()=>{live=false;};
+  },[retry]);
   async function loadNetworkPaths(){if(busy||testing||networkBusy)return;setNetworkBusy(true);setError("");setNotice("");setDiagnostics(null);try{const r=await toolingApi.networkTest();setDraft(old=>old?{...old,design_root:r.design.path,image_root:r.images.path}:old);setDiagnostics({design:r.design,images:r.images});}catch{setError(l("networkError"));}finally{setNetworkBusy(false);}}
   function change(key:keyof SettingsInput,value:string){setDraft(old=>old?{...old,[key]:value}:null);setNotice("");setError("");if(key==="design_root"||key==="image_root")setDiagnostics(null);}
   const dirty=!!draft&&!!saved&&Object.keys(draft).some(k=>draft[k as keyof SettingsInput]!==saved[k as keyof SettingsInput]);
