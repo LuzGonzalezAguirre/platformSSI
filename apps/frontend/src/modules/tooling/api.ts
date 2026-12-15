@@ -34,7 +34,7 @@ export type SettingsInput = Pick<ToolingSettings,"code_template"|"revision_templ
 export interface StorageCheck {configured:boolean;readable:boolean;writable:boolean;status:"ok"|"unconfigured"|"inaccessible"|"write_failed"}
 export type NetworkStorageCheck = StorageCheck & {path:string};
 export interface ToolingArea {id:number;qwall_bu_id:number|null;name:string;prefix:string;is_active:boolean;last_value:number}
-export interface NamingConfig {naming_mode:"global"|"area"|"combined";area_template:string;combined_template:string;child_digits:number}
+export interface NamingConfig {naming_mode:"global"|"area"|"combined";area_template:string;combined_template:string;child_digits:number;code_template:string;revision_template:string}
 export type AreaInput = Pick<ToolingArea,"qwall_bu_id"|"prefix"|"is_active">;
 export const toolingApi = {
   areaSource: () => apiClient.get<{data:BU[]}>(`${base}/settings/areas/source/`).then(r=>r.data.data),
@@ -43,10 +43,10 @@ export const toolingApi = {
   saveArea: (data:AreaInput,id?:number) => (id===undefined?apiClient.post<ToolingArea>(`${base}/settings/areas/`,data):apiClient.patch<ToolingArea>(`${base}/settings/areas/${id}/`,data)).then(r=>r.data),
   namingConfig: () => apiClient.get<NamingConfig>(`${base}/settings/naming/`).then(r=>r.data),
   saveNaming: (data:NamingConfig) => apiClient.patch<NamingConfig>(`${base}/settings/naming/`,data).then(r=>r.data),
-  namingPreview: (data:NamingConfig,area_id:number|null) => apiClient.post<{code:string;child:string;full_name:string;next_sequence:string}>(`${base}/settings/naming/preview/`,{...data,area_id}).then(r=>r.data),
+  namingPreview: (data:NamingConfig,area_id:number|null) => apiClient.post<{code:string;child:string;nested:string;full_name:string;next_sequence:string}>(`${base}/settings/naming/preview/`,{...data,area_id}).then(r=>r.data),
   networkTest: () => apiClient.post<{design:NetworkStorageCheck;images:NetworkStorageCheck}>(`${base}/settings/network-test/`,{}).then(r=>r.data),
   settings: () => apiClient.get<ToolingSettings>(`${base}/settings/`).then(r=>r.data),
-  saveSettings: (data:SettingsInput) => apiClient.patch<ToolingSettings>(`${base}/settings/`,data).then(r=>r.data),
+  saveSettings: (data:Partial<SettingsInput>) => apiClient.patch<ToolingSettings>(`${base}/settings/`,data).then(r=>r.data),
   settingsPreview: (data:Pick<SettingsInput,"code_template"|"revision_template">) => apiClient.post<{full_name:string;next_sequence:string}>(`${base}/settings/preview/`,data).then(r=>r.data),
   storageTest: (data:Pick<SettingsInput,"design_root"|"image_root">) => apiClient.post<{design:StorageCheck;images:StorageCheck}>(`${base}/settings/storage-test/`,data).then(r=>r.data),
   update: (id:number, data:{name:string;description:string;applications:ApplicationInput[]}) => apiClient.put(`${base}/fixtures/${id}/edit/`,data).then(r=>r.data),

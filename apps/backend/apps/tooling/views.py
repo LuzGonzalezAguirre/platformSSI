@@ -152,8 +152,6 @@ class SettingsView(ToolingView):
             code = fixture_code(values["code_template"], number)
             label = revision_label(values["revision_template"], 1)
             safe_component(f"{code}_{label}")
-            if Fixture.objects.filter(code__iexact=code).exists():
-                raise DjangoValidationError("Generated code already exists.")
             for field, env in (("design_root", "TOOLING_DESIGN_MOUNT"), ("image_root", "TOOLING_IMAGE_MOUNT")):
                 if values[field] and (field in serializer.validated_data or not before[field]):
                     values[field] = configured_root(values[field], "design" if field == "design_root" else "images")

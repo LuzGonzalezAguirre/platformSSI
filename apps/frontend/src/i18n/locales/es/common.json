@@ -1,6 +1,7 @@
 {
   "tooling": {
     "namingAreas": {
+      "separator": "Separador",
       "catalog": "Catálogo de áreas",
       "hint": "Independiente de las aplicaciones por cliente. Los cambios aplican a futuros identificadores.",
       "active": "Activa",

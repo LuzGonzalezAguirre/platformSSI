@@ -11,7 +11,7 @@ from .naming import revision_label, safe_component
 from .services import record_activity
 from .views import ToolingView
 
-FIELDS = ("naming_mode", "area_template", "combined_template", "child_digits")
+FIELDS = ("naming_mode", "area_template", "combined_template", "child_digits", "code_template", "revision_template")
 
 
 class AreaSerializer(serializers.ModelSerializer):
@@ -144,7 +144,7 @@ class NamingConfigView(ToolingView):
         serializer.is_valid(raise_exception=True)
         values = {**before, **serializer.validated_data}
         try:
-            validate_config(values, obj.code_template, obj.revision_template)
+            validate_config(values, values["code_template"], values["revision_template"])
         except DjangoValidationError as exc:
             raise ValidationError(exc.messages)
         if values != before:
@@ -163,14 +163,16 @@ class NamingConfigPreviewView(ToolingView):
         serializer.is_valid(raise_exception=True)
         values = {**dict(NamingConfigSerializer(obj).data), **serializer.validated_data}
         try:
-            validate_config(values, obj.code_template, obj.revision_template)
+            validate_config(values, values["code_template"], values["revision_template"])
             for field, value in values.items():
                 setattr(obj, field, value)
             area_id = serializers.IntegerField(min_value=1, allow_null=True).run_validation(request.data.get("area_id"))
             number, code, template, _, _ = root_identity(obj, area_id)
             child = safe_component(f"{code}-{1:0{obj.child_digits}d}")
+            nested = safe_component(f"{child}-{1:0{obj.child_digits}d}")
             label = revision_label(template, 1)
             safe_component(f"{child}_{label}")
+            safe_component(f"{nested}_{label}")
         except DjangoValidationError as exc:
             raise ValidationError(exc.messages)
-        return Response({"code": code, "child": child, "full_name": f"{code}_{label}", "next_sequence": str(number)})
+        return Response({"code": code, "child": child, "nested": nested, "full_name": f"{code}_{label}", "next_sequence": str(number)})
