@@ -1,5 +1,4 @@
 ﻿import { useState, useMemo, useEffect } from "react";
-import { Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { usePmpData } from "./usePmpData";
 import PmpKpiSection from "./PmpKpiSection";
@@ -35,8 +34,10 @@ export default function PmpPage() {
     if (!data) return [];
     const seen = new Map<string, string>();
     for (const b of data.kpis.by_bu_year) seen.set(buKey(b.bu), b.bu);
-    for (const e of data.events)          seen.set(buKey(e.bu), e.bu);
-    const order = ["volvo", "cummins", "tulc", "unclassified"];
+    for (const e of data.events) {
+      if (eventStatus(e) !== "cancelled") seen.set(buKey(e.bu), e.bu);
+    }
+    const order = ["volvo", "cummins", "tulc", "eaton", "john_deere", "speed", "unclassified"];
     return [...seen.entries()]
       .sort((a, b) => {
         const ia = order.indexOf(a[0]); const ib = order.indexOf(b[0]);
@@ -47,8 +48,9 @@ export default function PmpPage() {
 
   const monthEvents = useMemo(() => {
     if (!data) return [];
-    if (fleet === "all") return data.events;
-    return data.events.filter((e) => buKey(e.bu) === buKey(fleet));
+    const activeEvents = data.events.filter((e) => eventStatus(e) !== "cancelled");
+    if (fleet === "all") return activeEvents;
+    return activeEvents.filter((e) => buKey(e.bu) === buKey(fleet));
   }, [data, fleet]);
 
   const buckets = useMemo(() => {
@@ -76,6 +78,7 @@ export default function PmpPage() {
     const acc = new Map<string, { bu: string; count: number }>();
     for (const bu of availableFleets) acc.set(buKey(bu), { bu, count: 0 });
     for (const ev of data.events) {
+      if (eventStatus(ev) === "cancelled") continue;
       const k = buKey(ev.bu);
       const entry = acc.get(k) ?? { bu: ev.bu, count: 0 };
       entry.count += 1;
@@ -119,21 +122,13 @@ export default function PmpPage() {
         display: "flex", flexWrap: "wrap", alignItems: "center",
         justifyContent: "space-between", gap: "0.75rem",
       }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          <span style={{
-            width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center",
-            borderRadius: "var(--radius-sm)", background: PM.accent, color: "#fff",
-          }}>
-            <Wrench size={18} />
-          </span>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <h1 style={{ margin: 0, fontSize: "1rem", fontWeight: 600, color: "var(--color-text-primary)" }}>
-              {t("pmp.title")}
-            </h1>
-            <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>
-              {t("pmp.subtitle")}
-            </p>
-          </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+          <h1 style={{ margin: 0, fontSize: "1.375rem", fontWeight: 700, color: "var(--color-text-primary)" }}>
+            {t("pmp.title")}
+          </h1>
+          <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--color-text-secondary)" }}>
+            {t("pmp.subtitle")}
+          </p>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -203,7 +198,6 @@ export default function PmpPage() {
             complete={countBy("complete")}
             open={countBy("open")}
             hold={countBy("hold")}
-            cancelled={countBy("cancelled")}
             fleets={fleetCounts}
             yearStats={yearStats}
           />
