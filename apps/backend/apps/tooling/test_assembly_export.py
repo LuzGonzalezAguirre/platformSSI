@@ -48,8 +48,9 @@ class AssemblyExportTests(TransactionTestCase):
             uploads=[("native/Part.SLDPRT", io.BytesIO(b"latest"))], exclude_paths=[])
         archive, filename = self.export(self.root)
         self.assertEqual(filename, self.root.code + "_rev.1_assembly.zip")
-        expected = f"{self.root.code}_rev.1/Components/{child.code}_rev.1/Components/{nested.code}_rev.2/Design/native/Part.SLDPRT"
+        expected = f"{self.root.code}_rev.1/{child.code}_rev.1/{nested.code}_rev.2/native/Part.SLDPRT"
         self.assertEqual(archive.read(expected), b"latest")
+        self.assertEqual(len([name for name in archive.namelist() if "/Design/" in name or "/Components/" in name]), 0)
         self.assertFalse(any(inactive.code in name for name in archive.namelist()))
         book = load_workbook(io.BytesIO(archive.read("BOM.xlsx")))
         self.addCleanup(book.close)
@@ -57,6 +58,7 @@ class AssemblyExportTests(TransactionTestCase):
         self.assertEqual(len(rows), 4)
         self.assertEqual(rows[3][:8], (2, nested.code, child.code, "Child", "Design", "rev.2", 4, 8))
         self.assertEqual(book.active["E2"].data_type, "s")
+        self.assertEqual(rows[3][9], f"{self.root.code}_rev.1/{child.code}_rev.1/{nested.code}_rev.2")
         self.assertEqual(self.root.activity.filter(action="ASSEMBLY_DOWNLOADED").first().details["nodes"], 3)
 
     def test_subassembly_quantities_are_relative_to_selected_node(self):
@@ -87,5 +89,13 @@ class AssemblyExportTests(TransactionTestCase):
         path = Path(revision.storage_root) / revision.relative_directory / "native/Part.SLDPRT"
         path.write_bytes(b"damaged")
         with self.assertRaises(OSError):
+            export_assembly(self.root.pk, self.user)
+        self.assertFalse(self.root.activity.filter(action="ASSEMBLY_DOWNLOADED").exists())
+
+    def test_conflicting_native_folder_rejected(self):
+        child = self.child(self.root)
+        create_revision(fixture_id=self.root.pk, base_revision=1, reason="Native folder", actor=self.user,
+            uploads=[(f"{child.code.upper()}_REV.1/part.stl", io.BytesIO(b"parent design"))], exclude_paths=[])
+        with self.assertRaises(ValidationError):
             export_assembly(self.root.pk, self.user)
         self.assertFalse(self.root.activity.filter(action="ASSEMBLY_DOWNLOADED").exists())

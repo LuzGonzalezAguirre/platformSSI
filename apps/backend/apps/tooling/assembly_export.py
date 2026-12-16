@@ -49,8 +49,33 @@ def snapshot(fixture):
         result.append(ExportNode(node, revision, level, parent_code, quantity, total, folder))
         children = list(Fixture.objects.filter(parent=node, is_active=True).order_by("sequence", "pk"))
         for child in reversed(children):
-            stack.append((child, level + 1, node.code, child.quantity, total * child.quantity, folder + "/Components/"))
+            stack.append((child, level + 1, node.code, child.quantity, total * child.quantity, folder + "/"))
     return result
+
+
+def validate_layout(nodes):
+    """Keep native paths intact and reject ambiguous Windows extraction paths."""
+    folders = set()
+    files = set()
+    node_folders = {node.folder.casefold() for node in nodes}
+    for node in nodes:
+        key = node.folder.casefold()
+        if key in folders:
+            raise ValidationError("Duplicate assembly folder.")
+        folders.add(key)
+    for node in nodes:
+        for file in node.revision.files.all():
+            relative = relative_file_path(file.relative_path)
+            prefix = node.folder.casefold()
+            for part in relative.parts[:-1]:
+                prefix += "/" + part.casefold()
+                if prefix in files or prefix in node_folders:
+                    raise ValidationError("Design path conflicts with another assembly folder or file.")
+                folders.add(prefix)
+            key = node.folder.casefold() + "/" + str(relative).casefold()
+            if key in folders or key in files:
+                raise ValidationError("Design path conflicts with another assembly folder or file.")
+            files.add(key)
 
 
 def workbook_bytes(nodes):
@@ -88,7 +113,7 @@ def write_design(archive, node, file):
     digest = hashlib.sha256()
     size = 0
     with open_file(node.revision.storage_root, "design", source_path, file.size_bytes, file.sha256) as source:
-        with archive.open(f"{node.folder}/Design/{path}", "w", force_zip64=True) as target:
+        with archive.open(f"{node.folder}/{path}", "w", force_zip64=True) as target:
             for chunk in iter(lambda: source.read(1024 * 1024), b""):
                 digest.update(chunk)
                 size += len(chunk)
@@ -106,6 +131,7 @@ def export_assembly(fixture_id, actor):
             if not effectively_active(fixture):
                 raise ValidationError("Assembly is inactive or blocked.", code="fixture_inactive")
             nodes = snapshot(fixture)
+            validate_layout(nodes)
             file_count = 0
             with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
                 for node in nodes:
