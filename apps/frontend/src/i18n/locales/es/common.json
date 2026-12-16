@@ -248,7 +248,15 @@
     "downloadAssembly": "Descargar ensamble ZIP",
     "assemblyDownloadError": "No se pudo descargar el ensamble. Verifica los archivos y el almacenamiento.",
     "downloadIndividual": "Descargar diseño individual",
-    "noDesignFiles": "Sin archivos de diseño"
+    "noDesignFiles": "Sin archivos de diseño",
+    "searchComponents": "Buscar componentes",
+    "expandAll": "Expandir todo",
+    "collapseAll": "Contraer todo",
+    "clearFilters": "Limpiar filtros",
+    "matchingComponents": "Coincidencias:",
+    "noMatchingComponents": "No hay componentes que coincidan con los filtros.",
+    "assemblyPath": "Ruta del ensamble",
+    "addChildShort": "Agregar"
   },
   "packAndShip": {
     "title": "Pack and Ship Volvo",

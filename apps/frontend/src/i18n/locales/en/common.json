@@ -248,7 +248,15 @@
     "downloadAssembly": "Download assembly ZIP",
     "assemblyDownloadError": "Assembly download failed. Check files and storage.",
     "downloadIndividual": "Download individual design",
-    "noDesignFiles": "No design files"
+    "noDesignFiles": "No design files",
+    "searchComponents": "Search components",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "clearFilters": "Clear filters",
+    "matchingComponents": "Matches:",
+    "noMatchingComponents": "No components match the filters.",
+    "assemblyPath": "Assembly path",
+    "addChildShort": "Add"
   },
   "packAndShip": {
     "title": "Pack and Ship Volvo",

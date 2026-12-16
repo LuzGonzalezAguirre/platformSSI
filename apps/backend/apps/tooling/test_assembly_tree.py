@@ -61,3 +61,17 @@ class AssemblyTreeTests(TestCase):
         FixtureRevision.objects.create(fixture=self.child, number=2, label="rev.2", reason="Grouping", storage_root="", relative_directory="", created_by=self.user)
         rows = self.call(ComponentListView, {"tree": "1"}, fixture_id=self.root.pk)
         self.assertFalse(rows[0]["has_design_files"])
+
+    def test_breadcrumbs_follow_parent_links(self):
+        from .views import FixtureDetailView
+        data = self.call(FixtureDetailView, fixture_id=self.nested.pk)
+        self.assertEqual([node["id"] for node in data["breadcrumbs"]], [self.root.pk, self.child.pk, self.nested.pk])
+        self.assertEqual(data["breadcrumbs"][-1]["code"], self.nested.code)
+        root = self.call(FixtureDetailView, fixture_id=self.root.pk)
+        self.assertEqual([node["id"] for node in root["breadcrumbs"]], [self.root.pk])
+
+    def test_tree_includes_searchable_description(self):
+        self.nested.description = "Special support"
+        self.nested.save(update_fields=["description"])
+        rows = self.call(ComponentListView, {"tree": "1"}, fixture_id=self.root.pk)
+        self.assertEqual(rows[1]["description"], "Special support")

@@ -79,20 +79,24 @@ class AssemblyNodeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Fixture
-        fields = ("id", "parent", "code", "name", "quantity", "is_active", "effective_active", "blocked_by", "current_revision", "has_design_files")
+        fields = ("id", "parent", "code", "name", "description", "quantity", "is_active", "effective_active", "blocked_by", "current_revision", "has_design_files")
         read_only_fields = fields
 
 
 class FixtureDetailSerializer(FixtureSerializer):
     revisions = RevisionSerializer(many=True, read_only=True)
     accumulated_quantity = serializers.SerializerMethodField()
+    breadcrumbs = serializers.SerializerMethodField()
+
+    def get_breadcrumbs(self, obj):
+        return [{"id": node.pk, "code": node.code, "name": node.name} for node in reversed(list(ancestry(obj)))]
 
     def get_accumulated_quantity(self, obj):
         from math import prod
         return str(prod(node.quantity for node in ancestry(obj)))
 
     class Meta(FixtureSerializer.Meta):
-        fields = FixtureSerializer.Meta.fields + ("revisions", "accumulated_quantity")
+        fields = FixtureSerializer.Meta.fields + ("revisions", "accumulated_quantity", "breadcrumbs")
         read_only_fields = fields
 
 
