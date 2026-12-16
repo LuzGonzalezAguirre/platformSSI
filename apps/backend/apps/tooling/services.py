@@ -4,7 +4,7 @@ from django.db import transaction
 
 from .models import Fixture, ToolingSequence, ToolingSettings, ToolingAuditLog
 from .naming import fixture_code, revision_label
-from .hierarchy import effectively_active, lock_lineage
+from .hierarchy import effectively_active, lock_lineage, blocking_ancestor, descendant_states
 
 
 def allocate_fixture_identity():
@@ -41,10 +41,21 @@ def record_activity(*, actor, action, fixture=None, details=None):
 @transaction.atomic
 def set_fixture_active(*, fixture_id, active, actor):
     fixture = lock_lineage(fixture_id)
+    if blocking_ancestor(fixture) is not None:
+        raise ValidationError("Reactivate the inactive ancestor first.", code="ancestor_inactive")
     if fixture.is_active != active:
+        before = descendant_states(fixture)
         fixture.is_active = active
         fixture.save(update_fields=["is_active", "updated_at"])
+        after = descendant_states(fixture)
+        changed = [pk for pk in before if before[pk]["effective_active"] != after[pk]["effective_active"]]
         record_activity(actor=actor, fixture=fixture,
                         action="REACTIVATED" if active else "DEACTIVATED",
-                        details={"before": not active, "after": active})
+                        details={"before": not active, "after": active, "affected_descendants": len(changed)})
+        ToolingAuditLog.objects.bulk_create([
+            ToolingAuditLog(actor=actor, fixture_id=pk,
+                action="ANCESTOR_UNBLOCKED" if after[pk]["effective_active"] else "ANCESTOR_BLOCKED",
+                details={"ancestor": fixture.code, "before": before[pk]["effective_active"], "after": after[pk]["effective_active"]})
+            for pk in changed
+        ])
     return fixture

@@ -94,9 +94,12 @@ class ComponentListView(ToolingView):
             return Response(FixtureSerializer(qs, many=True).data)
         # Breadth-first retrieval; flat response avoids recursion limits on the API.
         from .serializers import AssemblyNodeSerializer
-        from .hierarchy import effectively_active
+        from .hierarchy import effectively_active, blocking_ancestor
         parent = Fixture.objects.get(pk=fixture_id)
         active = {fixture_id: effectively_active(parent)}
+        ancestor = blocking_ancestor(parent)
+        blockers = {fixture_id: {"id": ancestor.pk, "code": ancestor.code} if ancestor else None}
+        own = {fixture_id: (parent.is_active, parent.code)}
         frontier = [fixture_id]
         result = []
         seen = {fixture_id}
@@ -109,6 +112,10 @@ class ComponentListView(ToolingView):
                 seen.add(node.pk)
                 active[node.pk] = active[node.parent_id] and node.is_active
                 node.tree_active = active[node.pk]
+                parent_active, parent_code = own[node.parent_id]
+                blockers[node.pk] = blockers[node.parent_id] if parent_active else {"id": node.parent_id, "code": parent_code}
+                node.tree_blocked_by = blockers[node.pk]
+                own[node.pk] = (node.is_active, node.code)
                 result.append(node)
                 frontier.append(node.pk)
         return Response(AssemblyNodeSerializer(result, many=True).data)
@@ -143,7 +150,10 @@ class FixtureActivationView(ToolingView):
         get_object_or_404(Fixture, pk=fixture_id)
         data = ActivationSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        obj = set_fixture_active(fixture_id=fixture_id, active=data.validated_data["is_active"], actor=request.user)
+        try:
+            obj = set_fixture_active(fixture_id=fixture_id, active=data.validated_data["is_active"], actor=request.user)
+        except DjangoValidationError as exc:
+            raise ValidationError(exc.messages) from exc
         return Response({"id": obj.pk, "is_active": obj.is_active})
 
 

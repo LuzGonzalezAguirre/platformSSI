@@ -8,7 +8,7 @@ from .models import Fixture, FixtureApplication, FixtureRevision, RevisionFile, 
 from .naming import revision_label
 from .services import require_active, record_activity
 from .area_naming import root_identity
-from .hierarchy import allocate_child_identity, lock_lineage
+from .hierarchy import allocate_child_identity, lock_lineage, descendant_states
 from .storage import relative_file_path
 from .storage_adapter import configured_root, begin_snapshot, open_file, write_file, cleanup
 
@@ -123,6 +123,9 @@ def update_component(*, fixture_id, name, description, quantity, actor):
             setattr(fixture, field, value)
         fixture.save(update_fields=["name", "description", "quantity", "updated_at"])
         record_activity(actor=actor, fixture=fixture, action="METADATA_UPDATED", details={"before": before, "after": after})
+        if before["quantity"] != quantity:
+            record_activity(actor=actor, fixture=fixture.parent, action="COMPONENT_QUANTITY_UPDATED",
+                details={"component": fixture.code, "before": before["quantity"], "after": quantity})
     return fixture
 
 
@@ -164,4 +167,11 @@ def update_fixture(*, fixture_id, name, description, applications, actor):
         fixture.applications.all().delete()
         FixtureApplication.objects.bulk_create([FixtureApplication(fixture=fixture, **a) for a in applications])
         record_activity(actor=actor, fixture=fixture, action="METADATA_UPDATED", details={"before": before, "after": after})
+        if before["applications"] != applications:
+            from .models import ToolingAuditLog
+            ToolingAuditLog.objects.bulk_create([
+                ToolingAuditLog(actor=actor, fixture_id=pk, action="INHERITED_APPLICATIONS_UPDATED",
+                    details={"ancestor": fixture.code, "before": {"applications": before["applications"]}, "after": {"applications": applications}})
+                for pk in descendant_states(fixture)
+            ])
     return fixture

@@ -22,8 +22,33 @@ def root_fixture(fixture):
     return list(ancestry(fixture))[-1]
 
 
+def blocking_ancestor(fixture):
+    """Nearest inactive ancestor, regardless of the node's own state."""
+    chain = list(ancestry(fixture))
+    return next((node for node in chain[1:] if not node.is_active), None)
+
+
 def effectively_active(fixture):
-    return all(node.is_active for node in ancestry(fixture))
+    return fixture.is_active and blocking_ancestor(fixture) is None
+
+
+def descendant_states(fixture):
+    """Own flags and effective states, without modifying descendants."""
+    result = {}
+    frontier = {fixture.pk: effectively_active(fixture)}
+    seen = {fixture.pk}
+    while frontier:
+        next_frontier = {}
+        for node in Fixture.objects.filter(parent_id__in=frontier).values("id", "parent_id", "is_active", "code"):
+            pk = node["id"]
+            if pk in seen:
+                raise ValidationError("Invalid fixture hierarchy.")
+            seen.add(pk)
+            active = frontier[node["parent_id"]] and node["is_active"]
+            result[pk] = {"code": node["code"], "effective_active": active}
+            next_frontier[pk] = active
+        frontier = next_frontier
+    return result
 
 
 def child_preview(parent, digits):
@@ -31,7 +56,9 @@ def child_preview(parent, digits):
         raise ValidationError("Invalid component sequence width.")
     if not effectively_active(parent):
         raise ValidationError("Parent hierarchy is inactive.")
-    number = parent.last_child_sequence + 1
+    from django.db.models import Max
+    highest = Fixture.objects.filter(parent=parent).aggregate(value=Max("sequence"))["value"] or 0
+    number = max(parent.last_child_sequence, highest) + 1
     while True:
         code = safe_component(f"{parent.code}-{number:0{digits}d}")
         safe_component(f"{code}_{revision_label(parent.revision_template, 1)}")

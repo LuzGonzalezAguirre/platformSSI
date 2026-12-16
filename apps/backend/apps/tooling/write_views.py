@@ -49,6 +49,8 @@ class WriteView(APIView):
 class CreateFixtureView(WriteView):
     def post(self, request):
         metadata, uploads = multipart_data(request)
+        if any(key in metadata for key in ("parent", "parent_id", "code", "sequence", "uses_area_sequence")):
+            raise ValidationError("Fixture identity is allocated by the system.")
         serializer = FixtureCreateInput(data=metadata)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
@@ -61,6 +63,8 @@ class CreateComponentView(WriteView):
     def post(self, request, fixture_id):
         get_object_or_404(Fixture, pk=fixture_id)
         metadata, uploads = multipart_data(request)
+        if any(key in metadata for key in ("parent", "parent_id", "code", "sequence", "area", "area_id", "applications")):
+            raise ValidationError("Component identity and applications are inherited or allocated by the system.")
         serializer = ComponentCreateInput(data=metadata)
         serializer.is_valid(raise_exception=True)
         fixture = run_service(create_component, parent_id=fixture_id, actor=request.user, uploads=uploads, **serializer.validated_data)
@@ -86,7 +90,11 @@ class UpdateFixtureView(WriteView):
 
     def put(self, request, fixture_id):
         existing = get_object_or_404(Fixture, pk=fixture_id)
+        if any(key in request.data for key in ("parent", "parent_id", "code", "sequence", "area", "area_id", "uses_area_sequence", "revision_template", "last_child_sequence")):
+            raise ValidationError("Fixture identity and ownership cannot be changed.")
         if existing.parent_id:
+            if "applications" in request.data:
+                raise ValidationError("Component applications are inherited from the root.")
             serializer = ComponentInput(data=request.data)
             serializer.is_valid(raise_exception=True)
             fixture = run_service(update_component, fixture_id=fixture_id, actor=request.user, **serializer.validated_data)

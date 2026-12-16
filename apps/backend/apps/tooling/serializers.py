@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .hierarchy import ancestry, effectively_active, root_fixture
+from .hierarchy import ancestry, effectively_active, root_fixture, blocking_ancestor
 from .models import Fixture, FixtureApplication, FixtureRevision, RevisionFile, ReferenceImage, ToolingAuditLog, ToolingSettings
 
 
@@ -38,6 +38,11 @@ class FixtureSerializer(serializers.ModelSerializer):
     applications = serializers.SerializerMethodField()
     effective_active = serializers.SerializerMethodField()
     parent_code = serializers.CharField(source="parent.code", read_only=True, default=None)
+    blocked_by = serializers.SerializerMethodField()
+
+    def get_blocked_by(self, obj):
+        ancestor = blocking_ancestor(obj)
+        return {"id": ancestor.pk, "code": ancestor.code} if ancestor else None
 
     def get_applications(self, obj):
         return ApplicationSerializer(root_fixture(obj).applications.all(), many=True).data
@@ -55,7 +60,7 @@ class FixtureSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Fixture
-        fields = ("id", "code", "name", "description", "is_active", "effective_active", "parent", "parent_code", "quantity", "created_at", "updated_at",
+        fields = ("id", "code", "name", "description", "is_active", "effective_active", "blocked_by", "parent", "parent_code", "quantity", "created_at", "updated_at",
                   "created_by", "created_by_name", "applications", "current_revision", "images")
         read_only_fields = fields
 
@@ -63,13 +68,14 @@ class FixtureSerializer(serializers.ModelSerializer):
 class AssemblyNodeSerializer(serializers.ModelSerializer):
     current_revision = serializers.SerializerMethodField()
     effective_active = serializers.BooleanField(source="tree_active", read_only=True)
+    blocked_by = serializers.DictField(source="tree_blocked_by", read_only=True, allow_null=True)
 
     def get_current_revision(self, obj):
         return {"id": obj.current_revision_id, "number": obj.current_revision_number, "label": obj.current_revision_label} if obj.current_revision_id else None
 
     class Meta:
         model = Fixture
-        fields = ("id", "parent", "code", "name", "quantity", "is_active", "effective_active", "current_revision")
+        fields = ("id", "parent", "code", "name", "quantity", "is_active", "effective_active", "blocked_by", "current_revision")
         read_only_fields = fields
 
 

@@ -20,11 +20,11 @@ export interface BU { bu_id: number; bu_name: string }
 export interface PN { pn_id: number; ssiPN: string; bu_id: number }
 export interface Application { id: number; customer_key: string; customer_name: string; all_clients: boolean; part_numbers: {pn_id: number; ssiPN: string}[]; station: string; equipment_code: string }
 export interface ApplicationInput { bu_id: number | null; all_clients: boolean; pn_ids: number[]; station: string; equipment_code: string }
-export interface Fixture { id: number; parent:number|null;parent_code:string|null;quantity:number;effective_active:boolean; code: string; name: string; description: string; is_active: boolean; created_by_name: string; updated_at: string; applications: Application[]; images: RefImage[]; current_revision: {id: number; number: number; label: string} | null }
+export interface Fixture { id: number; parent:number|null;parent_code:string|null;quantity:number;effective_active:boolean;blocked_by:{id:number;code:string}|null; code: string; name: string; description: string; is_active: boolean; created_by_name: string; updated_at: string; applications: Application[]; images: RefImage[]; current_revision: {id: number; number: number; label: string} | null }
 export interface DesignFile {id: number; relative_path: string; size_bytes: number; sha256: string}
 export interface Revision {id: number; number: number; label: string; reason: string; created_by_name: string; created_at: string; files: DesignFile[]}
 export interface RefImage {id: number; original_name: string}
-export type AssemblyNode = Pick<Fixture,"id"|"parent"|"code"|"name"|"quantity"|"is_active"|"effective_active"|"current_revision">;
+export type AssemblyNode = Pick<Fixture,"id"|"parent"|"code"|"name"|"quantity"|"is_active"|"effective_active"|"blocked_by"|"current_revision">;
 export interface FixtureDetail extends Fixture {revisions: Revision[];accumulated_quantity:string}
 export interface Page<T> {count: number; next: string | null; previous: string | null; results: T[]}
 export interface Summary {total: number; active: number; inactive: number}

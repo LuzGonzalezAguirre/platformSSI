@@ -76,10 +76,17 @@ class Fixture(models.Model):
     def save(self, *args, **kwargs):
         # Identities and ownership are fixed after registration.
         if self.pk is not None and not self._state.adding:
-            fields = ("code", "sequence", "parent_id", "area_id", "uses_area_sequence")
+            fields = ("code", "sequence", "parent_id", "area_id", "uses_area_sequence", "revision_template")
             previous = type(self).objects.using(self._state.db).filter(pk=self.pk).values(*fields).first()
             if previous and any(previous[field] != getattr(self, field) for field in fields):
                 raise ValidationError("Fixture identity and ownership cannot be changed.")
+            # Normal metadata saves cannot overwrite a counter from a stale instance.
+            if kwargs.get("update_fields") is None:
+                kwargs["update_fields"] = ["name", "description", "quantity", "is_active", "updated_at"]
+            elif "last_child_sequence" in kwargs["update_fields"]:
+                current = type(self).objects.using(self._state.db).filter(pk=self.pk).values_list("last_child_sequence", flat=True).first()
+                if current is not None and self.last_child_sequence < current:
+                    raise ValidationError("Component counter cannot move backwards.")
         super().save(*args, **kwargs)
 
 
