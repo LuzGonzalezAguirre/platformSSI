@@ -246,7 +246,9 @@
     "affectedDescendants_one": "{{count}} descendant affected",
     "affectedDescendants_other": "{{count}} descendants affected",
     "downloadAssembly": "Download assembly ZIP",
-    "assemblyDownloadError": "Assembly download failed. Check files and storage."
+    "assemblyDownloadError": "Assembly download failed. Check files and storage.",
+    "downloadIndividual": "Download individual design",
+    "noDesignFiles": "No design files"
   },
   "packAndShip": {
     "title": "Pack and Ship Volvo",

@@ -67,6 +67,10 @@ class FixtureSerializer(serializers.ModelSerializer):
 
 class AssemblyNodeSerializer(serializers.ModelSerializer):
     current_revision = serializers.SerializerMethodField()
+    has_design_files = serializers.SerializerMethodField()
+
+    def get_has_design_files(self, obj):
+        return bool(obj.current_revision_file_count)
     effective_active = serializers.BooleanField(source="tree_active", read_only=True)
     blocked_by = serializers.DictField(source="tree_blocked_by", read_only=True, allow_null=True)
 
@@ -75,7 +79,7 @@ class AssemblyNodeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Fixture
-        fields = ("id", "parent", "code", "name", "quantity", "is_active", "effective_active", "blocked_by", "current_revision")
+        fields = ("id", "parent", "code", "name", "quantity", "is_active", "effective_active", "blocked_by", "current_revision", "has_design_files")
         read_only_fields = fields
 
 

@@ -50,3 +50,14 @@ class AssemblyTreeTests(TestCase):
     def test_direct_children_api_preserved(self):
         rows = self.call(ComponentListView, fixture_id=self.root.pk)
         self.assertEqual([row["id"] for row in rows], [self.child.pk])
+
+    def test_download_availability_uses_latest_revision(self):
+        from .models import FixtureRevision, RevisionFile
+        first = FixtureRevision.objects.create(fixture=self.child, number=1, label="rev.1", reason="Initial", storage_root="", relative_directory="", created_by=self.user)
+        RevisionFile.objects.create(revision=first, relative_path="part.stl", path_key="part.stl", size_bytes=1, sha256="a"*64)
+        rows = self.call(ComponentListView, {"tree": "1"}, fixture_id=self.root.pk)
+        self.assertTrue(rows[0]["has_design_files"])
+        self.assertFalse(rows[1]["has_design_files"])
+        FixtureRevision.objects.create(fixture=self.child, number=2, label="rev.2", reason="Grouping", storage_root="", relative_directory="", created_by=self.user)
+        rows = self.call(ComponentListView, {"tree": "1"}, fixture_id=self.root.pk)
+        self.assertFalse(rows[0]["has_design_files"])

@@ -37,6 +37,7 @@ def fixture_queryset():
         current_revision_id=Subquery(latest.values("pk")[:1]),
         current_revision_number=Subquery(latest.values("number")[:1]),
         current_revision_label=Subquery(latest.values("label")[:1]),
+        current_revision_file_count=Subquery(latest.annotate(file_count=Count("files")).values("file_count")[:1]),
     ).order_by("-created_at", "-pk")
 
 
