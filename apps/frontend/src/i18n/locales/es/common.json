@@ -126,7 +126,8 @@
       "COMPONENT_QUANTITY_UPDATED": "Cantidad de componente actualizada",
       "ANCESTOR_BLOCKED": "Bloqueado por ensamble",
       "ANCESTOR_UNBLOCKED": "Desbloqueado por ensamble",
-      "INHERITED_APPLICATIONS_UPDATED": "Aplicaciones heredadas actualizadas"
+      "INHERITED_APPLICATIONS_UPDATED": "Aplicaciones heredadas actualizadas",
+      "ASSEMBLY_DOWNLOADED": "Ensamble descargado"
     },
     "auditFields": {
       "before": "Antes",
@@ -243,7 +244,9 @@
     "blocked": "Bloqueado",
     "blockedBy": "Bloqueado por {{code}}",
     "affectedDescendants_one": "{{count}} descendiente afectado",
-    "affectedDescendants_other": "{{count}} descendientes afectados"
+    "affectedDescendants_other": "{{count}} descendientes afectados",
+    "downloadAssembly": "Descargar ensamble ZIP",
+    "assemblyDownloadError": "No se pudo descargar el ensamble. Verifica los archivos y el almacenamiento."
   },
   "packAndShip": {
     "title": "Pack and Ship Volvo",

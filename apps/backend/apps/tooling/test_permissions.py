@@ -3,9 +3,10 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 from apps.permissions.drf import HasMappedModulePermission
-from . import views, file_views, write_views, area_views
+from . import views, file_views, write_views, area_views, assembly_views
 
 CASES = [
+    (assembly_views.AssemblyDownloadView, "GET", "tooling", "view", {"fixture_id": 1}),
     (views.ComponentListView, "GET", "tooling", "view", {"fixture_id": 1}),
     (views.ComponentPreviewView, "GET", "tooling", "view", {"fixture_id": 1}),
     (write_views.CreateComponentView, "POST", "tooling", "create", {"fixture_id": 1}),

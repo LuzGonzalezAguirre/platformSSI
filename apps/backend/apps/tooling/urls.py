@@ -1,7 +1,8 @@
 from django.urls import path
-from . import views, write_views, file_views, area_views
+from . import views, write_views, file_views, area_views, assembly_views
 
 urlpatterns = [
+    path("fixtures/<int:fixture_id>/assembly/download/", assembly_views.AssemblyDownloadView.as_view()),
     path("fixtures/<int:fixture_id>/components/", views.ComponentListView.as_view()),
     path("fixtures/<int:fixture_id>/components/preview/", views.ComponentPreviewView.as_view()),
     path("fixtures/<int:fixture_id>/components/create/", write_views.CreateComponentView.as_view()),

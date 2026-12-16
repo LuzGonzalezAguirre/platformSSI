@@ -84,6 +84,11 @@ export const toolingApi = {
     return apiClient.post(`${base}/fixtures/${id}/images/`,form,{headers:{"Content-Type":"multipart/form-data"}});
   },
   image: (id:number,image:number) => apiClient.get<Blob>(`${base}/fixtures/${id}/images/${image}/content/`,{responseType:"blob"}).then(r=>r.data),
+  downloadAssembly: async (id:number, filename:string) => {
+    const response=await apiClient.get<Blob>(`${base}/fixtures/${id}/assembly/download/`,{responseType:"blob",timeout:300000});
+    const url=URL.createObjectURL(response.data);
+    const a=document.createElement("a");a.href=url;a.download=attachmentName(response.headers["content-disposition"],filename);a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  },
   download: async (id:number, revision:number, filename:string, file?:number) => {
     const path=`${base}/fixtures/${id}/revisions/${revision}/`+(file===undefined?"download/":`files/${file}/download/`);
     const response=await apiClient.get<Blob>(path,{responseType:"blob"});

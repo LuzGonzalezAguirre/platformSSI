@@ -126,7 +126,8 @@
       "COMPONENT_QUANTITY_UPDATED": "Component quantity updated",
       "ANCESTOR_BLOCKED": "Blocked by assembly",
       "ANCESTOR_UNBLOCKED": "Unblocked by assembly",
-      "INHERITED_APPLICATIONS_UPDATED": "Inherited applications updated"
+      "INHERITED_APPLICATIONS_UPDATED": "Inherited applications updated",
+      "ASSEMBLY_DOWNLOADED": "Assembly downloaded"
     },
     "auditFields": {
       "before": "Before",
@@ -243,7 +244,9 @@
     "blocked": "Blocked",
     "blockedBy": "Blocked by {{code}}",
     "affectedDescendants_one": "{{count}} descendant affected",
-    "affectedDescendants_other": "{{count}} descendants affected"
+    "affectedDescendants_other": "{{count}} descendants affected",
+    "downloadAssembly": "Download assembly ZIP",
+    "assemblyDownloadError": "Assembly download failed. Check files and storage."
   },
   "packAndShip": {
     "title": "Pack and Ship Volvo",
