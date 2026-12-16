@@ -46,15 +46,31 @@ function SelectedImages({images,change}:{images:File[];change:(files:File[])=>vo
     <div className="tl-gallery tl-selected-images">{images.map((file,i)=><figure key={i}><LocalImage file={file}/><figcaption>{file.name}</figcaption><button type="button" onClick={()=>change(images.filter((_,j)=>j!==i))}><X size={14}/>{l("remove")}</button></figure>)}</div></>;
 }
 
+function DesignPicker({add,disabled=false}:{add:(files:File[])=>void;disabled?:boolean}){
+  const {t}=useTranslation();const files=useRef<HTMLInputElement>(null);const folder=useRef<HTMLInputElement>(null);
+  useEffect(()=>{folder.current?.setAttribute("webkitdirectory","");},[]);
+  function selected(e:React.ChangeEvent<HTMLInputElement>){
+    const chosen=Array.from(e.currentTarget.files||[]);
+    e.currentTarget.value="";
+    if(chosen.length)add(chosen);
+  }
+  return <div className="tl-row tl-wrap">
+    <button type="button" disabled={disabled} onClick={()=>files.current?.click()}><FolderOpen size={16}/>{t("tooling.selectFiles")}</button>
+    <button type="button" disabled={disabled} onClick={()=>folder.current?.click()}>{t("tooling.selectFolder")}</button>
+    <input ref={files} type="file" multiple hidden disabled={disabled} onChange={selected}/>
+    <input ref={folder} type="file" multiple hidden disabled={disabled} onChange={selected}/>
+  </div>;
+}
+
 function CreateForm({units,close,done}:{units:BU[];close:()=>void;done:(id:number,message:string)=>void}) {
   const {t}=useTranslation();const l=(k:string)=>t("tooling."+k);
   const [name,setName]=useState("");const [description,setDescription]=useState("");const [grouping,setGrouping]=useState(false);const [apps,setApps]=useState([blank()]);
   const [uploads,setUploads]=useState<Upload[]>([]);const [images,setImages]=useState<File[]>([]);const [preview,setPreview]=useState("");
   const [areaId,setAreaId]=useState("");const [areaCatalog,setAreaCatalog]=useState<Awaited<ReturnType<typeof toolingApi.areas>>|null>(null);
-  const [registered,setRegistered]=useState<number|null>(null);const [error,setError]=useState("");const [busy,setBusy]=useState(false);const folder=useRef<HTMLInputElement>(null);
-  useEffect(()=>{let live=true;toolingApi.areas().then(r=>{if(live)setAreaCatalog(r);}).catch(()=>{if(live)setError(l("error"));});if(folder.current)folder.current.setAttribute("webkitdirectory","");return()=>{live=false;};},[]);
+  const [registered,setRegistered]=useState<number|null>(null);const [error,setError]=useState("");const [busy,setBusy]=useState(false);
+  useEffect(()=>{let live=true;toolingApi.areas().then(r=>{if(live)setAreaCatalog(r);}).catch(()=>{if(live)setError(l("error"));});return()=>{live=false;};},[]);
   useEffect(()=>{if(!areaCatalog)return;let live=true;setPreview("");if(areaCatalog.naming_mode!=="global"&&!areaId)return;toolingApi.preview(areaId?Number(areaId):undefined).then(r=>{if(live)setPreview(r.full_name);}).catch(()=>{if(live)setError(l("error"));});return()=>{live=false;};},[areaCatalog,areaId]);
-  function add(files:FileList|null){if(!files)return;const next=Array.from(files).map(file=>({file,path:file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name}));setUploads(old=>[...old,...next]);}
+  function add(files:File[]){if(!files.length)return;const next=Array.from(files).map(file=>({file,path:file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name}));setUploads(old=>[...old,...next]);}
   async function submit(e:React.FormEvent){e.preventDefault();setError("");if(!registered&&(!areaCatalog||!preview||!name.trim()||!description.trim()||(!grouping&&!uploads.length)||apps.some(a=>!a.all_clients&&!a.bu_id))){setError(l("required"));return;}if(!registered&&new Set(uploads.map(a=>a.path.toLowerCase())).size!==uploads.length){setError(l("duplicate"));return;}setBusy(true);let id=registered;try{if(id===null){const r=await toolingApi.create({name,description,applications:apps,area_id:areaId?Number(areaId):undefined,grouping},uploads);id=r.id;setRegistered(id);}if(images.length)await toolingApi.uploadImages(id,images);done(id,l("createSuccess"));}catch{setError(id!==null?l("imageRetryError"):l("error"));}finally{setBusy(false);}}
 
   return <PageFrame title={l("new")} close={()=>{if(!busy){if(registered!==null)done(registered,l("imageError"));else close();}}}><form onSubmit={submit} className="tl-form">{registered!==null?<p className="tl-notice" role="status">{l("fixtureSavedImagesPending")}</p>:null}<fieldset disabled={busy||registered!==null} className="tl-fieldset"><div className="tl-preview"><small>{l("preview")}</small><strong>{preview||"—"}</strong></div>{areaCatalog&&<label>{t("tooling.namingAreas.area")}<select required={areaCatalog.naming_mode!=="global"} value={areaId} onChange={e=>setAreaId(e.target.value)}><option value="">—</option>{areaCatalog.areas.map(a=><option key={a.id} value={a.id}>{a.name} · {a.prefix}</option>)}</select></label>}
@@ -62,7 +78,7 @@ function CreateForm({units,close,done}:{units:BU[];close:()=>void;done:(id:numbe
     <label>{l("description")} *<textarea required rows={3} value={description} onChange={e=>setDescription(e.target.value)}/></label>
     <div className="tl-row"><h3>{l("applications")}</h3><button type="button" onClick={()=>setApps(a=>[...a,blank()])}><Plus size={15}/>{l("addApplication")}</button></div>
     {apps.map((a,i)=><ApplicationFields key={i} value={a} units={units} change={v=>setApps(old=>old.map((x,j)=>j===i?v:x))} remove={apps.length>1?()=>setApps(old=>old.filter((_,j)=>i!==j)):undefined}/>)}
-    <label className="tl-inline-check"><input type="checkbox" checked={grouping} onChange={e=>setGrouping(e.target.checked)}/>{l("grouping")}</label><label>{l("files")}{grouping?"":" *"}</label><div className="tl-row tl-wrap"><label className="tl-upload"><FolderOpen size={16}/>{l("selectFiles")}<input type="file" multiple onChange={e=>{add(e.target.files);e.target.value="";}}/></label><label className="tl-upload">{l("selectFolder")}<input type="file" ref={folder} multiple onChange={e=>{add(e.target.files);e.target.value="";}}/></label></div><small>{l("folderHint")}</small>
+    <label className="tl-inline-check"><input type="checkbox" checked={grouping} onChange={e=>setGrouping(e.target.checked)}/>{l("grouping")}</label><label>{l("files")}{grouping?"":" *"}</label><DesignPicker add={add} disabled={busy}/><small>{l("folderHint")}</small>
     {uploads.map((u,i)=><div className="tl-file" key={i}>{u.path}<button type="button" className="tl-icon" onClick={()=>setUploads(a=>a.filter((_,j)=>i!==j))}><X size={14}/></button></div>)}
     </fieldset><fieldset className="tl-fieldset" disabled={busy}><label>{l("images")}</label><SelectedImages images={images} change={setImages}/></fieldset>
     {error&&<p role="alert" className="tl-error">{error}</p>}
@@ -139,10 +155,9 @@ function ComponentPanel({data,onCreated}:{data:FixtureDetail;onCreated:()=>void}
   const [children,setChildren]=useState<Fixture[]>([]),[open,setOpen]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false);
   const [name,setName]=useState(""),[description,setDescription]=useState(""),[quantity,setQuantity]=useState("1"),[grouping,setGrouping]=useState(false);
   const [uploads,setUploads]=useState<Upload[]>([]),[images,setImages]=useState<File[]>([]),[preview,setPreview]=useState(""),[registered,setRegistered]=useState<number|null>(null);
-  const folder=useRef<HTMLInputElement>(null);
   useEffect(()=>{let live=true;toolingApi.components(data.id).then(r=>{if(live)setChildren(r);}).catch(()=>{if(live)setError(l("error"));});return()=>{live=false;};},[data.id,data.updated_at]);
-  useEffect(()=>{if(!open)return;let live=true;toolingApi.componentPreview(data.id).then(r=>{if(live)setPreview(r.full_name);}).catch(()=>{if(live)setError(l("error"));});folder.current?.setAttribute("webkitdirectory","");return()=>{live=false;};},[open,data.id]);
-  function add(files:FileList|null){if(!files)return;setUploads(old=>[...old,...Array.from(files).map(file=>({file,path:file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name}))]);}
+  useEffect(()=>{if(!open)return;let live=true;toolingApi.componentPreview(data.id).then(r=>{if(live)setPreview(r.full_name);}).catch(()=>{if(live)setError(l("error"));});return()=>{live=false;};},[open,data.id]);
+  function add(files:File[]){if(!files.length)return;const next=Array.from(files).map(file=>({file,path:file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name}));setUploads(old=>[...old,...next]);}
   function reset(){setOpen(false);setName("");setDescription("");setQuantity("1");setGrouping(false);setUploads([]);setImages([]);setPreview("");setRegistered(null);setError("");}
   async function submit(e:React.FormEvent){e.preventDefault();if(busy||!data.effective_active)return;setError("");if(registered===null&&(!preview||!name.trim()||!description.trim()||!Number.isInteger(Number(quantity))||Number(quantity)<1||(!grouping&&!uploads.length)||new Set(uploads.map(u=>u.path.toLowerCase())).size!==uploads.length)){setError(l("required"));return;}
     setBusy(true);let id=registered;
@@ -151,7 +166,7 @@ function ComponentPanel({data,onCreated}:{data:FixtureDetail;onCreated:()=>void}
   return <section className="tl-card tl-form"><div className="tl-row"><h3>{l("components")} ({children.length})</h3>{canCreate&&data.effective_active&&!open&&<button className="tl-primary" onClick={()=>setOpen(true)}><Plus size={15}/>{l("addComponent")}</button>}</div>
     {children.length>0?<div className="tl-table-scroll"><table><thead><tr><th>{l("components")}</th><th>{l("name")}</th><th>{l("quantity")}</th><th>{l("revision")}</th><th>{l("status")}</th><th></th></tr></thead><tbody>{children.map(c=><tr key={c.id}><td>{c.code}</td><td>{c.name}</td><td>{c.quantity}</td><td>{c.current_revision?.label||"—"}</td><td>{l(c.effective_active?"active":"inactive")}</td><td><button onClick={()=>navigate("/tooling/"+c.id)}>{l("open")}</button></td></tr>)}</tbody></table></div>:<small>{l("noComponents")}</small>}
     {error&&<p className="tl-error" role="alert">{error}</p>}{open&&<form className="tl-form" onSubmit={submit}><div className="tl-preview"><strong>{preview||"—"}</strong><small>{l("inheritedApplications")}</small></div><fieldset className="tl-fieldset" disabled={busy||registered!==null}><div className="tl-grid2"><label>{l("name")}<input required maxLength={255} value={name} onChange={e=>setName(e.target.value)}/></label><label>{l("quantity")}<input required type="number" min={1} max={2147483647} step={1} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label></div><label>{l("description")}<textarea required rows={3} value={description} onChange={e=>setDescription(e.target.value)}/></label><label className="tl-inline-check"><input type="checkbox" checked={grouping} onChange={e=>setGrouping(e.target.checked)}/>{l("grouping")}</label>
-    <div className="tl-row tl-wrap"><label className="tl-upload">{l("selectFiles")}<input type="file" multiple onChange={e=>{add(e.target.files);e.target.value="";}}/></label><label className="tl-upload">{l("selectFolder")}<input type="file" ref={folder} multiple onChange={e=>{add(e.target.files);e.target.value="";}}/></label></div>{uploads.map((u,i)=><div className="tl-file" key={i}>{u.path}<button type="button" onClick={()=>setUploads(old=>old.filter((_,j)=>j!==i))}><X size={14}/></button></div>)}</fieldset>
+    <DesignPicker add={add} disabled={busy}/>{uploads.map((u,i)=><div className="tl-file" key={i}>{u.path}<button type="button" onClick={()=>setUploads(old=>old.filter((_,j)=>j!==i))}><X size={14}/></button></div>)}</fieldset>
     <fieldset disabled={busy} className="tl-fieldset"><SelectedImages images={images} change={setImages}/></fieldset><div className="tl-row tl-end"><button type="button" disabled={busy} onClick={()=>{if(registered!==null){onCreated();navigate("/tooling/"+registered);}else reset();}}>{l(registered!==null?"continueWithoutImages":"cancel")}</button><button className="tl-primary" disabled={busy||(!preview&&registered===null)}>{l(registered!==null?"savePendingImages":"save")}</button></div></form>}
   </section>;
 }
@@ -197,13 +212,12 @@ export function ToolingEditPage(){
 
 export function ToolingRevisionPage(){
   const {id}=useParams();const fixtureId=Number(id);const navigate=useNavigate();const {t}=useTranslation();const l=(k:string)=>t("tooling."+k);
-  const [data,setData]=useState<FixtureDetail|null>(null);const [reason,setReason]=useState("");const [uploads,setUploads]=useState<Upload[]>([]);const [excluded,setExcluded]=useState<string[]>([]);const [error,setError]=useState("");const [busy,setBusy]=useState(false);const folder=useRef<HTMLInputElement>(null);
+  const [data,setData]=useState<FixtureDetail|null>(null);const [reason,setReason]=useState("");const [uploads,setUploads]=useState<Upload[]>([]);const [excluded,setExcluded]=useState<string[]>([]);const [error,setError]=useState("");const [busy,setBusy]=useState(false);
   useEffect(()=>{let live=true;toolingApi.detail(fixtureId).then(r=>{if(live)setData(r);}).catch(()=>{if(live)setError(l("error"));});return()=>{live=false;};},[fixtureId]);
-  useEffect(()=>{if(folder.current)folder.current.setAttribute("webkitdirectory","");},[data]);
   const previous=data?.revisions.find(r=>r.number===data.current_revision?.number);
   const key=(path:string)=>path.toLowerCase();
   const replacement=(path:string)=>uploads.some(u=>key(u.path)===key(path));
-  function add(files:FileList|null){if(!files)return;const next=Array.from(files).map(file=>({file,path:file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name}));setUploads(old=>{const map=new Map(old.map(u=>[key(u.path),u]));next.forEach(u=>map.set(key(u.path),u));return Array.from(map.values());});setExcluded(old=>old.filter(path=>!next.some(u=>key(u.path)===key(path))));}
+  function add(files:File[]){if(!files.length)return;const next=Array.from(files).map(file=>({file,path:file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name}));setUploads(old=>{const map=new Map(old.map(u=>[key(u.path),u]));next.forEach(u=>map.set(key(u.path),u));return Array.from(map.values());});setExcluded(old=>old.filter(path=>!next.some(u=>key(u.path)===key(path))));}
   async function submit(e:React.FormEvent){e.preventDefault();if(!data||!previous||!data.effective_active||busy)return;setError("");if(!reason.trim()||(!uploads.length&&!excluded.length)){setError(l("revisionRequired"));return;}if(!uploads.length&&excluded.length===previous.files.length){setError(l("oneFileRequired"));return;}setBusy(true);try{await toolingApi.createRevision(fixtureId,{reason:reason.trim(),base_revision:previous.number,exclude_paths:excluded},uploads);navigate("/tooling/"+fixtureId,{replace:true,state:{notice:l("revisionSaved")}});}catch{setError(l("revisionError"));}finally{setBusy(false);}}
   return <PageFrame title={l("newRevision")} close={()=>{if(!busy)navigate("/tooling/"+fixtureId);}}>{error&&<p role="alert" className="tl-error">{error}</p>}{!data&&!error&&<p>{l("loading")}</p>}{data&&!data.effective_active&&<p className="tl-error">{l("readOnly")}</p>}{data?.effective_active&&previous&&<form className="tl-form" onSubmit={submit}><fieldset className="tl-fieldset" disabled={busy}>
     <div className="tl-preview"><strong>{data.code} · {data.name}</strong><small>{l("current")}: {previous.label} → {l("revision")} {previous.number+1}</small></div>
@@ -211,7 +225,7 @@ export function ToolingRevisionPage(){
     <div><h3>{l("inheritedFiles")}</h3><small>{l("inheritHint")}</small></div>
     <div className="tl-revision-content">{previous.files.map(file=><div className="tl-file" key={file.id}><span>{file.relative_path}</span>{replacement(file.relative_path)?<span className="tl-rev-chip">{l("replaced")}</span>:<label className="tl-inline-check"><input type="checkbox" checked={!excluded.includes(file.relative_path)} onChange={e=>setExcluded(old=>e.target.checked?old.filter(path=>path!==file.relative_path):[...old,file.relative_path])}/>{l(excluded.includes(file.relative_path)?"excluded":"keep")}</label>}</div>)}</div>
     <div><h3>{l("newFiles")}</h3><small>{l("replaceHint")}</small></div>
-    <div className="tl-row tl-wrap"><label className="tl-upload"><FolderOpen size={15}/>{l("selectFiles")}<input type="file" multiple onChange={e=>{add(e.target.files);e.target.value="";}}/></label><label className="tl-upload">{l("selectFolder")}<input type="file" ref={folder} multiple onChange={e=>{add(e.target.files);e.target.value="";}}/></label></div>
+    <DesignPicker add={add} disabled={busy}/>
     {uploads.map(u=><div className="tl-file" key={key(u.path)}><span>{u.path}</span><span className="tl-rev-chip">{l(previous.files.some(f=>key(f.relative_path)===key(u.path))?"replaced":"added")}</span><button type="button" className="tl-icon" aria-label={l("remove")} onClick={()=>setUploads(old=>old.filter(f=>key(f.path)!==key(u.path)))}><X size={15}/></button></div>)}
     </fieldset><footer className="tl-row tl-end"><button type="button" disabled={busy} onClick={()=>navigate("/tooling/"+fixtureId)}>{l("cancel")}</button><button className="tl-primary" disabled={busy}>{busy?l("loading"):l("saveRevision")}</button></footer></form>}</PageFrame>;
 }
