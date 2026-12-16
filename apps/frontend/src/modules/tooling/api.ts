@@ -24,6 +24,7 @@ export interface Fixture { id: number; parent:number|null;parent_code:string|nul
 export interface DesignFile {id: number; relative_path: string; size_bytes: number; sha256: string}
 export interface Revision {id: number; number: number; label: string; reason: string; created_by_name: string; created_at: string; files: DesignFile[]}
 export interface RefImage {id: number; original_name: string}
+export type AssemblyNode = Pick<Fixture,"id"|"parent"|"code"|"name"|"quantity"|"is_active"|"effective_active"|"current_revision">;
 export interface FixtureDetail extends Fixture {revisions: Revision[];accumulated_quantity:string}
 export interface Page<T> {count: number; next: string | null; previous: string | null; results: T[]}
 export interface Summary {total: number; active: number; inactive: number}
@@ -37,6 +38,7 @@ export interface ToolingArea {id:number;qwall_bu_id:number|null;name:string;pref
 export interface NamingConfig {naming_mode:"global"|"area"|"combined";area_template:string;combined_template:string;child_digits:number;code_template:string;revision_template:string}
 export type AreaInput = Pick<ToolingArea,"qwall_bu_id"|"prefix"|"is_active">;
 export const toolingApi = {
+  assemblyTree: (id:number) => apiClient.get<AssemblyNode[]>(`${base}/fixtures/${id}/components/`,{params:{tree:1}}).then(r=>r.data),
   components: (id:number) => apiClient.get<Fixture[]>(`${base}/fixtures/${id}/components/`).then(r=>r.data),
   componentPreview: (id:number) => apiClient.get<{code:string;full_name:string}>(`${base}/fixtures/${id}/components/preview/`).then(r=>r.data),
   createComponent: (id:number, metadata:{name:string;description:string;quantity:number;grouping:boolean}, uploads:Upload[]) => {

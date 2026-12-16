@@ -47,13 +47,26 @@ class FixtureListView(generics.ListAPIView):
     serializer_class = FixtureSerializer
 
     def get_queryset(self):
-        qs = fixture_queryset()
+        qs = fixture_queryset().filter(parent__isnull=True)
         search = self.request.query_params.get("search", "").strip()
         if search:
-            qs = qs.filter(Q(code__icontains=search) | Q(name__icontains=search) |
+            # Resolve matching descendants to their root without relying on code prefixes.
+            parents = dict(Fixture.objects.values_list("pk", "parent_id"))
+            matches = Fixture.objects.filter(Q(code__icontains=search) | Q(name__icontains=search) |
                            Q(description__icontains=search) | Q(applications__equipment_code__icontains=search) |
                            Q(applications__station__icontains=search) |
-                           Q(applications__part_numbers__icontains=search)).distinct()
+                           Q(applications__part_numbers__icontains=search)).values_list("pk", flat=True).distinct()
+            roots = set()
+            for pk in matches:
+                seen = set()
+                while pk in parents and pk not in seen:
+                    seen.add(pk)
+                    parent_id = parents[pk]
+                    if parent_id is None:
+                        roots.add(pk)
+                        break
+                    pk = parent_id
+            qs = qs.filter(pk__in=roots)
         active = self.request.query_params.get("status")
         if active in ("active", "inactive"):
             qs = qs.filter(is_active=active == "active")
@@ -76,7 +89,29 @@ class FixtureDetailView(ToolingView):
 class ComponentListView(ToolingView):
     def get(self, request, fixture_id):
         get_object_or_404(Fixture, pk=fixture_id)
-        return Response(FixtureSerializer(fixture_queryset().filter(parent_id=fixture_id).order_by("sequence"), many=True).data)
+        qs = fixture_queryset().filter(parent_id=fixture_id).order_by("sequence")
+        if request.query_params.get("tree") != "1":
+            return Response(FixtureSerializer(qs, many=True).data)
+        # Breadth-first retrieval; flat response avoids recursion limits on the API.
+        from .serializers import AssemblyNodeSerializer
+        from .hierarchy import effectively_active
+        parent = Fixture.objects.get(pk=fixture_id)
+        active = {fixture_id: effectively_active(parent)}
+        frontier = [fixture_id]
+        result = []
+        seen = {fixture_id}
+        while frontier:
+            nodes = list(fixture_queryset().filter(parent_id__in=frontier).order_by("parent_id", "sequence"))
+            frontier = []
+            for node in nodes:
+                if node.pk in seen:
+                    raise ValidationError("Invalid fixture hierarchy.")
+                seen.add(node.pk)
+                active[node.pk] = active[node.parent_id] and node.is_active
+                node.tree_active = active[node.pk]
+                result.append(node)
+                frontier.append(node.pk)
+        return Response(AssemblyNodeSerializer(result, many=True).data)
 
 
 class ComponentPreviewView(ToolingView):
@@ -114,7 +149,7 @@ class FixtureActivationView(ToolingView):
 
 class SummaryView(ToolingView):
     def get(self, request):
-        return Response(Fixture.objects.aggregate(
+        return Response(Fixture.objects.filter(parent__isnull=True).aggregate(
             total=Count("pk"), active=Count("pk", filter=Q(is_active=True)),
             inactive=Count("pk", filter=Q(is_active=False)),
         ))

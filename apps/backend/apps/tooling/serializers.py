@@ -60,6 +60,19 @@ class FixtureSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class AssemblyNodeSerializer(serializers.ModelSerializer):
+    current_revision = serializers.SerializerMethodField()
+    effective_active = serializers.BooleanField(source="tree_active", read_only=True)
+
+    def get_current_revision(self, obj):
+        return {"id": obj.current_revision_id, "number": obj.current_revision_number, "label": obj.current_revision_label} if obj.current_revision_id else None
+
+    class Meta:
+        model = Fixture
+        fields = ("id", "parent", "code", "name", "quantity", "is_active", "effective_active", "current_revision")
+        read_only_fields = fields
+
+
 class FixtureDetailSerializer(FixtureSerializer):
     revisions = RevisionSerializer(many=True, read_only=True)
     accumulated_quantity = serializers.SerializerMethodField()

@@ -1,5 +1,9 @@
 {
   "tooling": {
+    "assemblyStructure": "Estructura de ensamble",
+    "addingTo": "Agregar componente a",
+    "expandBranch": "Expandir",
+    "collapseBranch": "Contraer",
     "components": "Componentes",
     "addComponent": "Agregar componente",
     "noComponents": "No hay componentes registrados.",

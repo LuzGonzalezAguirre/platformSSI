@@ -1,0 +1,52 @@
+from unittest.mock import patch
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from rest_framework.test import APIRequestFactory, force_authenticate
+from .models import Fixture
+from .views import FixtureListView, ComponentListView, SummaryView
+
+
+class AssemblyTreeTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(employee_id="tooling-tree")
+        self.root = self.make("ROOT-001", 1)
+        self.child = self.make("ROOT-001-01", 1, self.root)
+        self.nested = self.make("ROOT-001-01-01", 1, self.child)
+        self.other = self.make("ROOT-002", 2)
+        self.factory = APIRequestFactory()
+
+    def make(self, code, sequence, parent=None):
+        return Fixture.objects.create(code=code, sequence=sequence, parent=parent, name=code,
+            description="Assembly test", revision_template="rev.{revision}", created_by=self.user)
+
+    def call(self, view, params=None, **kwargs):
+        request = self.factory.get("/", params or {})
+        force_authenticate(request, user=self.user)
+        with patch("apps.permissions.drf.PermissionService.has_permission", return_value=True):
+            response = view.as_view()(request, **kwargs)
+        self.assertEqual(response.status_code, 200)
+        return response.data
+
+    def test_catalog_and_summary_roots_only(self):
+        result = self.call(FixtureListView)
+        rows = result["results"] if isinstance(result, dict) else result
+        self.assertEqual({row["id"] for row in rows}, {self.root.pk, self.other.pk})
+        self.assertEqual(self.call(SummaryView)["total"], 2)
+
+    def test_search_descendant_returns_root(self):
+        result = self.call(FixtureListView, {"search": self.nested.code})
+        rows = result["results"] if isinstance(result, dict) else result
+        self.assertEqual([row["id"] for row in rows], [self.root.pk])
+
+    def test_tree_includes_descendants_and_effective_status(self):
+        self.child.is_active = False
+        self.child.save(update_fields=["is_active"])
+        rows = self.call(ComponentListView, {"tree": "1"}, fixture_id=self.root.pk)
+        self.assertEqual([row["id"] for row in rows], [self.child.pk, self.nested.pk])
+        self.assertFalse(rows[0]["effective_active"])
+        self.assertFalse(rows[1]["effective_active"])
+        self.assertEqual(rows[1]["parent"], self.child.pk)
+
+    def test_direct_children_api_preserved(self):
+        rows = self.call(ComponentListView, fixture_id=self.root.pk)
+        self.assertEqual([row["id"] for row in rows], [self.child.pk])

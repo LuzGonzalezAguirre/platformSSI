@@ -1,5 +1,9 @@
 {
   "tooling": {
+    "assemblyStructure": "Assembly structure",
+    "addingTo": "Adding component to",
+    "expandBranch": "Expand",
+    "collapseBranch": "Collapse",
     "components": "Components",
     "addComponent": "Add component",
     "noComponents": "No components registered.",
