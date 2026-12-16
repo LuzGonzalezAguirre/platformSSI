@@ -49,9 +49,11 @@ Run from the local repository with the development containers running:
 docker compose exec backend python manage.py showmigrations tooling
 docker compose exec backend python manage.py makemigrations tooling --check --dry-run
 docker compose exec backend python manage.py check
-docker compose exec backend python manage.py test apps.tooling
+docker compose exec backend python manage.py test apps/tooling --top-level-directory /app
 docker compose exec frontend npm run build
 ```
+
+The explicit test discovery root is required because `apps` is a namespace package without `__init__.py`.
 
 If migrations are pending, apply them in the local development database before manual validation. The Django test suite uses a separate test database; never point it at a production database.
 
