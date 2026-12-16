@@ -31,3 +31,25 @@
 .tl-tree-toolbar-actions{display:flex;gap:5px;flex-wrap:wrap}.tl-page .tl-tree-toolbar button,.tl-page .tl-tree-actions button{font-size:.76rem;padding:4px 8px;min-height:28px}
 .tl-page .tl-tree-actions .tl-icon{padding:4px 6px}.tl-tree-context .tl-tree-identity strong,.tl-tree-context td:nth-child(2){color:var(--color-text-secondary);font-weight:400}
 .tl-tree-empty{color:var(--color-text-secondary);font-size:.83rem;padding:8px}
+
+
+/* New Fixture: compact form rows with responsive fallback. */
+.tl-application-fields,.tl-pn-field{display:contents}
+.tl-create-form .tl-application-fields,.tl-create-form .tl-pn-field{display:grid;gap:5px;min-width:0}
+.tl-create-form .tl-application-fields{gap:12px}
+.tl-create-form{container-type:inline-size}
+.tl-create-identity{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,2fr);gap:12px;align-items:start}
+.tl-create-identity-no-area{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.tl-create-identity>label,.tl-create-form .tl-application-fields>label,.tl-create-form .tl-application-fields .tl-grid2>label{min-width:0}
+.tl-create-identity textarea{resize:vertical}
+.tl-create-form .tl-application-fields{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
+.tl-create-form .tl-application-fields>.tl-grid2{display:contents}
+.tl-create-form .tl-checklist{min-width:0;overflow-wrap:anywhere}
+.tl-picker-actions{display:flex;align-items:center;justify-content:flex-start;gap:8px;flex-wrap:wrap}
+.tl-create-images .tl-selected-images:empty{display:none}
+@container (max-width:760px){
+  .tl-create-form .tl-application-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container (max-width:520px){
+  .tl-create-identity,.tl-create-identity-no-area,.tl-create-form .tl-application-fields{grid-template-columns:minmax(0,1fr)}
+}

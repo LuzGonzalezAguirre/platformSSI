@@ -17,14 +17,14 @@ function ApplicationFields({value,units,change,remove}:{value:ApplicationInput;u
   const set=(patch:Partial<ApplicationInput>)=>change({...value,...patch});
   return <div className="tl-application">
     <div className="tl-row"><strong>{l("applications")}</strong>{remove&&<button type="button" className="tl-icon" onClick={remove} aria-label={l("remove")}><X size={16}/></button>}</div>
-    <label>{l("customer")} *<select required value={value.all_clients?"all":value.bu_id??""} onChange={e=>set({all_clients:e.target.value==="all",bu_id:e.target.value&&e.target.value!=="all"?Number(e.target.value):null,pn_ids:[]})}><option value="">{l("selectCustomer")}</option><option value="all">{l("allClients")}</option>{units.map(b=><option key={b.bu_id} value={b.bu_id}>{b.bu_name}</option>)}</select></label>
-    <label>{l("pn")}</label>
+    <div className="tl-application-fields"><label>{l("customer")} *<select required value={value.all_clients?"all":value.bu_id??""} onChange={e=>set({all_clients:e.target.value==="all",bu_id:e.target.value&&e.target.value!=="all"?Number(e.target.value):null,pn_ids:[]})}><option value="">{l("selectCustomer")}</option><option value="all">{l("allClients")}</option>{units.map(b=><option key={b.bu_id} value={b.bu_id}>{b.bu_name}</option>)}</select></label>
+    <div className="tl-pn-field"><label>{l("pn")}</label>
     <details className="tl-checklist"><summary>{value.pn_ids.length?value.pn_ids.length+" "+l("selected"):l("selectPn")}</summary>
       <div className="tl-options">{loading?<span>{l("loading")}</span>:error?<span className="tl-error">{l("catalogError")}</span>:!value.bu_id?<span>{value.all_clients?l("allClients"):l("selectCustomer")}</span>:<>
       <label><input type="checkbox" checked={parts.length>0&&parts.every(p=>value.pn_ids.includes(p.pn_id))} onChange={e=>set({pn_ids:e.target.checked?parts.map(p=>p.pn_id):[]})}/>{l("selectAll")}</label>
       {parts.map(p=><label key={p.pn_id}><input type="checkbox" checked={value.pn_ids.includes(p.pn_id)} onChange={e=>set({pn_ids:e.target.checked?[...value.pn_ids,p.pn_id]:value.pn_ids.filter(id=>id!==p.pn_id)})}/>{p.ssiPN}</label>)}</>}</div>
-    </details>
-    <div className="tl-grid2"><label>{l("station")}<input value={value.station} onChange={e=>set({station:e.target.value})}/></label><label>{l("equipment")}<input value={value.equipment_code} onChange={e=>set({equipment_code:e.target.value})}/></label></div>
+    </details></div>
+    <div className="tl-grid2"><label>{l("station")}<input value={value.station} onChange={e=>set({station:e.target.value})}/></label><label>{l("equipment")}<input value={value.equipment_code} onChange={e=>set({equipment_code:e.target.value})}/></label></div></div>
   </div>;
 }
 
@@ -39,14 +39,15 @@ function LocalImage({file}:{file:File}) {
   return src?<img src={src} alt={file.name}/>:null;
 }
 
-function SelectedImages({images,change}:{images:File[];change:(files:File[])=>void}) {
+function SelectedImages({images,change,compact=false}:{images:File[];change:(files:File[])=>void;compact?:boolean}) {
   const {t}=useTranslation();const l=(k:string)=>t("tooling."+k);
-  return <><label className="tl-upload"><ImagePlus size={16}/>{l("selectFiles")}<input aria-label={l("images")} type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={e=>{const chosen=Array.from(e.currentTarget.files||[]);change([...images,...chosen]);e.currentTarget.value="";}}/></label>
-    <small>{images.length} {l("imagesSelected")}</small>
+  const picker=useRef<HTMLInputElement>(null);
+  function selected(e:React.ChangeEvent<HTMLInputElement>){const chosen=Array.from(e.currentTarget.files||[]);change([...images,...chosen]);e.currentTarget.value="";}
+  return <>{compact?<div className="tl-picker-actions"><button type="button" onClick={()=>picker.current?.click()}><ImagePlus size={16}/>{l("selectFiles")}</button><input ref={picker} aria-label={l("images")} type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={selected}/><small>{images.length} {l("imagesSelected")}</small></div>:<><label className="tl-upload"><ImagePlus size={16}/>{l("selectFiles")}<input aria-label={l("images")} type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={selected}/></label><small>{images.length} {l("imagesSelected")}</small></>}
     <div className="tl-gallery tl-selected-images">{images.map((file,i)=><figure key={i}><LocalImage file={file}/><figcaption>{file.name}</figcaption><button type="button" onClick={()=>change(images.filter((_,j)=>j!==i))}><X size={14}/>{l("remove")}</button></figure>)}</div></>;
 }
 
-function DesignPicker({add,disabled=false}:{add:(files:File[])=>void;disabled?:boolean}){
+function DesignPicker({add,disabled=false,compact=false}:{add:(files:File[])=>void;disabled?:boolean;compact?:boolean}){
   const {t}=useTranslation();const files=useRef<HTMLInputElement>(null);const folder=useRef<HTMLInputElement>(null);
   useEffect(()=>{folder.current?.setAttribute("webkitdirectory","");},[]);
   function selected(e:React.ChangeEvent<HTMLInputElement>){
@@ -54,7 +55,7 @@ function DesignPicker({add,disabled=false}:{add:(files:File[])=>void;disabled?:b
     e.currentTarget.value="";
     if(chosen.length)add(chosen);
   }
-  return <div className="tl-row tl-wrap">
+  return <div className={compact?"tl-picker-actions":"tl-row tl-wrap"}>
     <button type="button" disabled={disabled} onClick={()=>files.current?.click()}><FolderOpen size={16}/>{t("tooling.selectFiles")}</button>
     <button type="button" disabled={disabled} onClick={()=>folder.current?.click()}>{t("tooling.selectFolder")}</button>
     <input ref={files} type="file" multiple hidden disabled={disabled} onChange={selected}/>
@@ -73,14 +74,15 @@ function CreateForm({units,close,done}:{units:BU[];close:()=>void;done:(id:numbe
   function add(files:File[]){if(!files.length)return;const next=Array.from(files).map(file=>({file,path:file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name}));setUploads(old=>[...old,...next]);}
   async function submit(e:React.FormEvent){e.preventDefault();setError("");if(!registered&&(!areaCatalog||!preview||!name.trim()||!description.trim()||(!grouping&&!uploads.length)||apps.some(a=>!a.all_clients&&!a.bu_id))){setError(l("required"));return;}if(!registered&&new Set(uploads.map(a=>a.path.toLowerCase())).size!==uploads.length){setError(l("duplicate"));return;}setBusy(true);let id=registered;try{if(id===null){const r=await toolingApi.create({name,description,applications:apps,area_id:areaId?Number(areaId):undefined,grouping},uploads);id=r.id;setRegistered(id);}if(images.length)await toolingApi.uploadImages(id,images);done(id,l("createSuccess"));}catch{setError(id!==null?l("imageRetryError"):l("error"));}finally{setBusy(false);}}
 
-  return <PageFrame title={l("new")} close={()=>{if(!busy){if(registered!==null)done(registered,l("imageError"));else close();}}}><form onSubmit={submit} className="tl-form">{registered!==null?<p className="tl-notice" role="status">{l("fixtureSavedImagesPending")}</p>:null}<fieldset disabled={busy||registered!==null} className="tl-fieldset"><div className="tl-preview"><small>{l("preview")}</small><strong>{preview||"—"}</strong></div>{areaCatalog&&<label>{t("tooling.namingAreas.area")}<select required={areaCatalog.naming_mode!=="global"} value={areaId} onChange={e=>setAreaId(e.target.value)}><option value="">—</option>{areaCatalog.areas.map(a=><option key={a.id} value={a.id}>{a.name} · {a.prefix}</option>)}</select></label>}
+  return <PageFrame title={l("new")} close={()=>{if(!busy){if(registered!==null)done(registered,l("imageError"));else close();}}}><form onSubmit={submit} className="tl-form tl-create-form">{registered!==null?<p className="tl-notice" role="status">{l("fixtureSavedImagesPending")}</p>:null}<fieldset disabled={busy||registered!==null} className="tl-fieldset"><div className="tl-preview"><small>{l("preview")}</small><strong>{preview||"—"}</strong></div><div className={"tl-create-identity"+(areaCatalog?"":" tl-create-identity-no-area")}>{areaCatalog&&<label>{t("tooling.namingAreas.area")}<select required={areaCatalog.naming_mode!=="global"} value={areaId} onChange={e=>setAreaId(e.target.value)}><option value="">—</option>{areaCatalog.areas.map(a=><option key={a.id} value={a.id}>{a.name} · {a.prefix}</option>)}</select></label>}
     <label>{l("name")} *<input required maxLength={255} value={name} onChange={e=>setName(e.target.value)}/></label>
-    <label>{l("description")} *<textarea required rows={3} value={description} onChange={e=>setDescription(e.target.value)}/></label>
-    <div className="tl-row"><h3>{l("applications")}</h3><button type="button" onClick={()=>setApps(a=>[...a,blank()])}><Plus size={15}/>{l("addApplication")}</button></div>
+    <label>{l("description")} *<textarea required rows={1} value={description} onChange={e=>setDescription(e.target.value)}/></label></div>
+    </fieldset><fieldset className="tl-fieldset tl-create-images" disabled={busy}><label>{l("images")}</label><SelectedImages images={images} change={setImages} compact/></fieldset>
+    <fieldset disabled={busy||registered!==null} className="tl-fieldset"><div className="tl-row"><h3>{l("applications")}</h3><button type="button" onClick={()=>setApps(a=>[...a,blank()])}><Plus size={15}/>{l("addApplication")}</button></div>
     {apps.map((a,i)=><ApplicationFields key={i} value={a} units={units} change={v=>setApps(old=>old.map((x,j)=>j===i?v:x))} remove={apps.length>1?()=>setApps(old=>old.filter((_,j)=>i!==j)):undefined}/>)}
-    <label className="tl-inline-check"><input type="checkbox" checked={grouping} onChange={e=>setGrouping(e.target.checked)}/>{l("grouping")}</label><label>{l("files")}{grouping?"":" *"}</label><DesignPicker add={add} disabled={busy}/><small>{l("folderHint")}</small>
+    <label className="tl-inline-check"><input type="checkbox" checked={grouping} onChange={e=>setGrouping(e.target.checked)}/>{l("grouping")}</label><label>{l("files")}{grouping?"":" *"}</label><DesignPicker add={add} disabled={busy} compact/><small>{l("folderHint")}</small>
     {uploads.map((u,i)=><div className="tl-file" key={i}>{u.path}<button type="button" className="tl-icon" onClick={()=>setUploads(a=>a.filter((_,j)=>i!==j))}><X size={14}/></button></div>)}
-    </fieldset><fieldset className="tl-fieldset" disabled={busy}><label>{l("images")}</label><SelectedImages images={images} change={setImages}/></fieldset>
+    </fieldset>
     {error&&<p role="alert" className="tl-error">{error}</p>}
     <footer className="tl-row tl-end"><button type="button" disabled={busy} onClick={()=>registered!==null?done(registered,l("imageError")):close()}>{l(registered!==null?"continueWithoutImages":"cancel")}</button><button type="submit" className="tl-primary" disabled={busy}>{busy?l("loading"):registered!==null?l(images.length?"savePendingImages":"open"):l("save")}</button></footer>
   </form></PageFrame>;
