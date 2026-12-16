@@ -8,7 +8,6 @@ interface Props {
   complete:   number;
   open:       number;
   hold:       number;
-  cancelled:  number;
   fleets:     PmpBuCount[];
   yearStats:  PmpYearStats | null;
 }
@@ -18,7 +17,6 @@ interface Breakdown {
   complete:  number;
   hold:      number;
   open:      number;
-  cancelled: number;
 }
 
 // Piso comun de altura para las cuatro cards. El grid iguala el resto:
@@ -96,7 +94,7 @@ function Counter({ color, value, text }: { color: string; value: number; text: s
 
 /**
  * Medidor de avance reutilizado por mes y por anio. El porcentaje se deriva
- * SIEMPRE de breakdown.active (total menos cancelados) para que ambas
+ * SIEMPRE de breakdown.active (PM vigentes) para que ambas
  * tarjetas compartan denominador; no recibe un pct precalculado.
  */
 function ProgressPanel({ title, breakdown, note }: {
@@ -105,7 +103,7 @@ function ProgressPanel({ title, breakdown, note }: {
   note?:     React.ReactNode;
 }) {
   const { t } = useTranslation();
-  const { active, complete, hold, open, cancelled } = breakdown;
+  const { active, complete, hold, open } = breakdown;
 
   const pct          = active > 0 ? Math.round((complete / active) * 100) : null;
   const completeFrac = active > 0 ? (complete / active) * 100 : 0;
@@ -136,21 +134,19 @@ function ProgressPanel({ title, breakdown, note }: {
         <Counter color={PM.success}          value={complete}  text={t("pmp.status.complete")} />
         <Counter color={PM.hold}             value={hold}      text={t("pmp.status.hold")} />
         <Counter color="var(--color-border)" value={open}      text={t("pmp.status.open")} />
-        <Counter color="transparent"         value={cancelled} text={t("pmp.status.cancelled")} />
       </div>
     </div>
   );
 }
 
 export default function PmpKpiSection({
-  monthTotal, yearTotal, year, complete, open, hold, cancelled, fleets, yearStats,
+  monthTotal, yearTotal, year, complete, open, hold, fleets, yearStats,
 }: Props) {
   const { t } = useTranslation();
 
-  // Los cancelados no cuentan como trabajo pendiente ni como incumplimiento:
-  // se excluyen del denominador para que la tasa refleje solo PM vigentes.
+  // El backend y el calendario ya excluyen los WR cancelados.
   const monthBreakdown: Breakdown = {
-    active: monthTotal - cancelled, complete, hold, open, cancelled,
+    active: monthTotal, complete, hold, open,
   };
 
   const yearBreakdown: Breakdown | null = yearStats && {
@@ -158,7 +154,6 @@ export default function PmpKpiSection({
     complete:  yearStats.complete,
     hold:      yearStats.hold,
     open:      yearStats.open,
-    cancelled: yearStats.cancelled,
   };
 
   const fleetMax = Math.max(1, ...fleets.map((f) => f.count));

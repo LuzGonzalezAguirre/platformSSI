@@ -6,10 +6,9 @@ import requests
 from django.core.cache import cache
 from django.utils import timezone
 
-from apps.ssi_common.bu_classification import (
-    CUSTOMER_JOHN_DEERE,
-    resolve_bu_from_workcenter,
-    resolve_customer_from_workcenter,
+from apps.maintenance.services.maintenance_classification import (
+    UNCLASSIFIED,
+    resolve_maintenance_row_bu,
 )
 from apps.ssi_common.plex_ranges import date_chunks
 
@@ -18,10 +17,8 @@ PROXY_SECRET = os.getenv("PLEX_PROXY_SECRET", "")
 HEADERS      = {"Authorization": f"Bearer {PROXY_SECRET}"}
 
 PM_TYPE_KEY   = int(os.getenv("PLEX_PM_TYPE_KEY", "1908"))
-CACHE_VERSION = "v3"
+CACHE_VERSION = "v4"
 CACHE_TTL     = 600
-
-UNCLASSIFIED = "unclassified"
 
 STATUS_COMPLETE  = "complete"
 STATUS_OPEN      = "open"
@@ -49,26 +46,6 @@ def normalize_status(raw: str | None) -> str:
     if "hold" in s:
         return STATUS_HOLD
     return STATUS_OPEN
-
-
-def _resolve_maintenance_bu(workcenter_group: str, workcenter: str) -> str:
-    """
-    Clasificacion amplia para Maintenance.
-
-    TULC/Heater Module conservan la BU compartida. Speed se representa por
-    su cliente John Deere, igual que Work Requests, sin convertir Speed en
-    una BusinessUnit global. Los grupos Speed aún no confirmados siguen sin
-    clasificarse por diseño en bu_classification.py.
-    """
-    bu = resolve_bu_from_workcenter(workcenter_group, workcenter)
-    if bu:
-        return bu
-
-    customer = resolve_customer_from_workcenter(workcenter_group, workcenter)
-    if customer == CUSTOMER_JOHN_DEERE:
-        return CUSTOMER_JOHN_DEERE
-
-    return UNCLASSIFIED
 
 
 def _fetch_year_rows(year: int) -> list[dict]:
@@ -110,10 +87,7 @@ def _fetch_year_rows(year: int) -> list[dict]:
     rows = list(by_number.values())
 
     for row in rows:
-        row["bu"] = _resolve_maintenance_bu(
-            row.get("workcenter_group") or "",
-            row.get("workcenter") or "",
-        )
+        row["bu"] = resolve_maintenance_row_bu(row)
         row["status_norm"] = normalize_status(row.get("status"))
 
     rows = [r for r in rows if (r.get("due_date") or "")[:10]]
@@ -218,9 +192,9 @@ def _by_month(rows: list[dict], year: int) -> list[dict]:
             continue
         m = int(due[5:7])
         entry = acc[m]
-        entry["count"] += 1
         if r["status_norm"] == STATUS_CANCELLED:
             continue
+        entry["count"] += 1
         entry["active"] += 1
         if r["status_norm"] == STATUS_COMPLETE:
             entry["complete"] += 1
@@ -239,7 +213,12 @@ class PmpService:
 
     @staticmethod
     def get_calendar(year: int, month: int) -> dict:
-        rows      = _fetch_year_rows(year)
+        # Cancelled PMs are excluded from every calendar, count and KPI.
+        # Keep this at the response boundary as well as versioning the cache.
+        rows = [
+            row for row in _fetch_year_rows(year)
+            if row["status_norm"] != STATUS_CANCELLED
+        ]
         today_iso = timezone.localdate().isoformat()
 
         prefix = f"{year:04d}-{month:02d}"

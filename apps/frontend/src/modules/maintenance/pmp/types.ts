@@ -114,6 +114,9 @@ const BU_COLORS: Record<string, string> = {
   volvo:        "#2563eb",
   cummins:      "#dc2626",
   tulc:         "#059669",
+  eaton:        "#c2410c",
+  john_deere:   "#65a30d",
+  speed:        "#7c3aed",
   unclassified: "#94a3b8",
 };
 

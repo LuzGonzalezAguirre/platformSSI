@@ -1317,6 +1317,9 @@
       "volvo": "Volvo",
       "cummins": "Cummins",
       "tulc": "TULC",
+      "eaton": "Eaton",
+      "john_deere": "John Deere",
+      "speed": "Speed",
       "unclassified": "Unclassified"
     },
     "fields": {
