@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Box, Plus, Search, ChevronRight, ChevronLeft, ArrowLeft, X, Download, FolderOpen, ImagePlus, ChevronDown, Images, GitBranch, Pencil, Power, History, Maximize2, Trash2 } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
 import { toolingApi } from "./api";
-import type { BU, PN, Fixture, FixtureDetail, Summary, ApplicationInput, Upload, ActivityEvent, RefImage, AssemblyNode } from "./api";
+import type { BU, PN, Fixture, FixtureDetail, ApplicationInput, Upload, ActivityEvent, RefImage, AssemblyNode } from "./api";
 import "./tooling.css";
 
 const blank = ():ApplicationInput => ({bu_id:null,all_clients:false,pn_ids:[],station:"",equipment_code:""});
@@ -287,13 +287,12 @@ export function ToolingRevisionPage(){
 
 export default function ToolingPage(){
   const {t}=useTranslation();const l=(k:string)=>t("tooling."+k);const canCreate=useAuthStore(s=>s.hasPermission("tooling","create"));const navigate=useNavigate();const location=useLocation();
-  const [units,setUnits]=useState<BU[]>([]);const [summary,setSummary]=useState<Summary|null>(null);const [rows,setRows]=useState<Fixture[]>([]);
+  const [units,setUnits]=useState<BU[]>([]);const [rows,setRows]=useState<Fixture[]>([]);
   const [search,setSearch]=useState("");const [status,setStatus]=useState("");const [bu,setBu]=useState("");const [page,setPage]=useState(1);const [count,setCount]=useState(0);const [hasNext,setHasNext]=useState(false);
   const [loading,setLoading]=useState(true);const [error,setError]=useState(false);const [catalogError,setCatalogError]=useState(false);const [refresh,setRefresh]=useState(0);const notice=typeof location.state?.notice==="string"?location.state.notice:"";
-  useEffect(()=>{let live=true;setCatalogError(false);toolingApi.units().then(r=>{if(live)setUnits(r);}).catch(()=>{if(live)setCatalogError(true);});toolingApi.summary().then(r=>{if(live)setSummary(r);}).catch(()=>{if(live)setSummary(null);});return()=>{live=false;};},[refresh]);
+  useEffect(()=>{let live=true;setCatalogError(false);toolingApi.units().then(r=>{if(live)setUnits(r);}).catch(()=>{if(live)setCatalogError(true);});return()=>{live=false;};},[refresh]);
   useEffect(()=>{let live=true;setLoading(true);setError(false);const timer=window.setTimeout(()=>{toolingApi.list({search,status,bu_id:bu,page}).then(r=>{if(live){setRows(r.results);setCount(r.count);setHasNext(!!r.next);}}).catch(()=>{if(live)setError(true);}).finally(()=>{if(live)setLoading(false);});},200);return()=>{live=false;window.clearTimeout(timer);};},[search,status,bu,page,refresh]);
   return <div className="tl-page"><header className="tl-row tl-wrap"><div><h1>{l("title")}</h1><p>{l("subtitle")}</p></div>{canCreate&&<button className="tl-primary" onClick={()=>navigate("/tooling/new")}><Plus size={18}/>{l("new")}</button>}</header>
-    <div className="tl-kpis">{(["total","active","inactive"] as const).map(k=><div className="tl-card" key={k}><small>{l(k)}</small><strong>{summary?.[k]??"—"}</strong></div>)}</div>
     {notice&&<p role="status" className="tl-notice">{notice}</p>}{catalogError&&<p className="tl-error">{l("catalogError")} <button onClick={()=>setRefresh(n=>n+1)}>{l("retry")}</button></p>}
     <section className="tl-card"><div className="tl-filters"><label className="tl-search"><Search size={17}/><input placeholder={l("search")} aria-label={l("search")} value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></label><select aria-label={l("customer")} value={bu} onChange={e=>{setBu(e.target.value);setPage(1);}}><option value="">{l("allClients")}</option><option value="all">{l("allClients")} · {l("applications")}</option>{units.map(u=><option key={u.bu_id} value={u.bu_id}>{u.bu_name}</option>)}</select><select aria-label={l("status")} value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">{l("allStatuses")}</option><option value="active">{l("active")}</option><option value="inactive">{l("inactive")}</option></select></div>
     {loading?<p>{l("loading")}</p>:error?<p className="tl-error">{l("error")} <button onClick={()=>setRefresh(n=>n+1)}>{l("retry")}</button></p>:!rows.length?<div className="tl-empty"><Box size={32}/><p>{l("empty")}</p></div>:<div className="tl-fixture-grid">{rows.map(r=><FixtureCard key={r.id} fixture={r} onOpen={()=>navigate("/tooling/"+r.id)}/>)}</div>}
