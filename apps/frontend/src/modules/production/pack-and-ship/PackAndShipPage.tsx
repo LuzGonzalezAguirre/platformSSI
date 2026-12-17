@@ -7,7 +7,7 @@ import {
 } from "recharts";
 import FilterBar from "../../../components/common/FilterBar";
 import BUSelect from "../../../components/common/BUSelect";
-import { QWallService, type QWallBusinessUnit } from "../../quality/services/qwall.service";
+import type { QWallBusinessUnit } from "../../quality/services/qwall.service";
 import { useStandardFilters } from "../../../components/common/useStandardFilters";
 import apiClient from "../../../services/api.client";
 import "./pack-and-ship.css";
@@ -124,8 +124,8 @@ export default function PackAndShipPage() {
 
   useEffect(() => {
     let cancelled = false;
-    QWallService.getBusinessUnits()
-      .then(units => { if (!cancelled) setBuCatalog(units); })
+    apiClient.get<{ data: QWallBusinessUnit[] }>("/production/pack-and-ship/business-units/")
+      .then(({ data }) => { if (!cancelled) setBuCatalog(data.data); })
       .catch(() => { if (!cancelled) setBuError(tr("businessUnitsError")); });
     return () => { cancelled = true; };
   }, []);
