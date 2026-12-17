@@ -2007,12 +2007,14 @@ def _pas_fetch(sql: str, params: tuple):
             conn.close()
 
 @pack_and_ship_router.get("/pallets", dependencies=[Depends(verify)])
-def pas_pallets(start_date: _pas_date, end_date: _pas_date, limit: int = Query(500, ge=1, le=2000), bu_id: str | None = None):
+def pas_pallets(start_date: _pas_date, end_date: _pas_date, limit: int = Query(500, ge=1, le=2000), bu_id: str | None = None, offset: int = 0):
+    if offset < 0:
+        raise HTTPException(status_code=422, detail="offset must be nonnegative")
     """Pallet creation cohort in UTC, with frozen level capacity and actual counts."""
     start, stop = _pas_dates(start_date, end_date)
     bu_filter, bu_params = _pas_bu_filter(bu_id, "COALESCE(scanned_bu.bu_id, pn.bu_id)")
     sql = f"""
-        SELECT TOP (?) c.container_id, c.container_code, c.configuration_id, c.status,
+        SELECT c.container_id, c.container_code, c.configuration_id, c.status,
             c.created_at, c.closed_at, u.name AS created_by,
             pn.ssiPN AS part_number, COALESCE(scanned_bu.bu_id, pn.bu_id) AS bu_id, bu.bu_name AS business_unit,
             COALESCE(cap.required_pieces, 0) AS required_pieces,
@@ -2035,16 +2037,19 @@ def pas_pallets(start_date: _pas_date, end_date: _pas_date, limit: int = Query(5
         ) qty
         WHERE c.created_at >= ? AND c.created_at < ? {bu_filter}
         ORDER BY c.created_at DESC, c.container_id DESC
+        OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
     """
-    return _pas_fetch(sql, (limit, start, stop, *bu_params))
+    return _pas_fetch(sql, (start, stop, *bu_params, offset, limit))
 
 @pack_and_ship_router.get("/pieces", dependencies=[Depends(verify)])
-def pas_pieces(start_date: _pas_date, end_date: _pas_date, limit: int = Query(500, ge=1, le=2000), bu_id: str | None = None):
+def pas_pieces(start_date: _pas_date, end_date: _pas_date, limit: int = Query(500, ge=1, le=2000), bu_id: str | None = None, offset: int = 0):
+    if offset < 0:
+        raise HTTPException(status_code=422, detail="offset must be nonnegative")
     """Piece scan cohort in UTC; only successfully inserted pieces count."""
     start, stop = _pas_dates(start_date, end_date)
     bu_filter, bu_params = _pas_bu_filter(bu_id, "COALESCE(i.bu_id, pn.bu_id)")
     sql = f"""
-        SELECT TOP (?) p.container_piece_id, p.product_id, p.verified_inspection_id,
+        SELECT p.container_piece_id, p.product_id, p.verified_inspection_id,
             p.scanned_at, u.name AS scanned_by, c.container_code, c.status AS container_status,
             l.level_number, q.frameSN AS serial_ssi, q.fpcaSN AS serial_client,
             pn.ssiPN AS part_number, COALESCE(i.bu_id, pn.bu_id) AS bu_id, bu.bu_name AS business_unit
@@ -2058,16 +2063,19 @@ def pas_pieces(start_date: _pas_date, end_date: _pas_date, limit: int = Query(50
         LEFT JOIN dbo.ssi_PaS_Users u ON u.user_id=p.scanned_by_user_id
         WHERE p.scanned_at >= ? AND p.scanned_at < ? {bu_filter}
         ORDER BY p.scanned_at DESC, p.container_piece_id DESC
+        OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
     """
-    return _pas_fetch(sql, (limit, start, stop, *bu_params))
+    return _pas_fetch(sql, (start, stop, *bu_params, offset, limit))
 
 @pack_and_ship_router.get("/incidents", dependencies=[Depends(verify)])
-def pas_incidents(start_date: _pas_date, end_date: _pas_date, limit: int = Query(500, ge=1, le=2000), bu_id: str | None = None):
+def pas_incidents(start_date: _pas_date, end_date: _pas_date, limit: int = Query(500, ge=1, le=2000), bu_id: str | None = None, offset: int = 0):
+    if offset < 0:
+        raise HTTPException(status_code=422, detail="offset must be nonnegative")
     """One row per rejection event, including multiple events for one blocking rejection."""
     start, stop = _pas_dates(start_date, end_date)
     bu_filter, bu_params = _pas_bu_filter(bu_id, "COALESCE(scanned_bu.bu_id, pn.bu_id)")
     sql = f"""
-        SELECT TOP (?) e.event_id, e.event_token, e.rejection_id, e.detected_at,
+        SELECT e.event_id, e.event_token, e.rejection_id, e.detected_at,
             e.rejection_type, e.ssi_scan, e.client_scan, e.rejection_reason,
             c.container_code, c.container_id, COALESCE(scanned_bu.bu_id, pn.bu_id) AS bu_id, bu.bu_name AS business_unit,
             u.name AS detected_by,
@@ -2082,8 +2090,9 @@ def pas_incidents(start_date: _pas_date, end_date: _pas_date, limit: int = Query
         LEFT JOIN dbo.ssi_PaS_Users u ON u.user_id=e.detected_by_user_id
         WHERE e.detected_at >= ? AND e.detected_at < ? {bu_filter}
         ORDER BY e.detected_at DESC, e.event_id DESC
+        OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
     """
-    return _pas_fetch(sql, (limit, start, stop, *bu_params))
+    return _pas_fetch(sql, (start, stop, *bu_params, offset, limit))
 
 @pack_and_ship_router.get("/kpis", dependencies=[Depends(verify)])
 def pas_kpis(start_date: _pas_date, end_date: _pas_date, bu_id: str | None = None):
@@ -2132,11 +2141,13 @@ def pas_kpis(start_date: _pas_date, end_date: _pas_date, bu_id: str | None = Non
 # PackAndShip analytical cohorts: closed pallets are selected by CLOSED date
 # (not by creation date), so daily counts and completion durations are complete.
 @pack_and_ship_router.get("/closed-pallets", dependencies=[Depends(verify)])
-def pas_closed_pallets(start_date: _pas_date, end_date: _pas_date, limit: int = Query(2000, ge=1, le=2000), bu_id: str | None = None):
+def pas_closed_pallets(start_date: _pas_date, end_date: _pas_date, limit: int = Query(2000, ge=1, le=2000), bu_id: str | None = None, offset: int = 0):
+    if offset < 0:
+        raise HTTPException(status_code=422, detail="offset must be nonnegative")
     start, stop = _pas_dates(start_date, end_date)
     bu_filter, bu_params = _pas_bu_filter(bu_id, "COALESCE(scanned_bu.bu_id, pn.bu_id)")
     return _pas_fetch(f"""
-        SELECT TOP (?) c.container_id, c.container_code, c.status,
+        SELECT c.container_id, c.container_code, c.status,
           c.created_at, c.closed_at, u.name AS created_by,
           pn.ssiPN AS part_number, COALESCE(scanned_bu.bu_id, pn.bu_id) AS bu_id, bu.bu_name AS business_unit,
           DATEDIFF_BIG(SECOND,c.created_at,c.closed_at) AS fill_seconds,
@@ -2160,7 +2171,8 @@ def pas_closed_pallets(start_date: _pas_date, end_date: _pas_date, limit: int = 
         WHERE c.status='CLOSED' AND c.closed_at >= ? AND c.closed_at < ?
           AND c.closed_at >= c.created_at {bu_filter}
         ORDER BY c.closed_at DESC,c.container_id DESC
-    """, (limit,start,stop,*bu_params))
+        OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
+    """, (start, stop, *bu_params, offset, limit))
 
 @pack_and_ship_router.get("/trends", dependencies=[Depends(verify)])
 def pas_trends(start_date: _pas_date, end_date: _pas_date, bu_id: str | None = None):
@@ -2185,9 +2197,11 @@ def pas_trends(start_date: _pas_date, end_date: _pas_date, bu_id: str | None = N
     """,(start,stop,*bu_params))
 
 @pack_and_ship_router.get("/pallets/{container_id}/pieces", dependencies=[Depends(verify)])
-def pas_pallet_pieces(container_id: int, limit: int = Query(2000,ge=1,le=2000)):
+def pas_pallet_pieces(container_id: int, limit: int = Query(2000,ge=1,le=2000), offset: int = 0):
+    if offset < 0:
+        raise HTTPException(status_code=422, detail="offset must be nonnegative")
     return _pas_fetch("""
-        SELECT TOP (?) p.container_piece_id,p.product_id,p.scanned_at,
+        SELECT p.container_piece_id,p.product_id,p.scanned_at,
           u.name AS scanned_by,l.level_number,
           q.frameSN AS serial_ssi,q.fpcaSN AS serial_client,
           pn.ssiPN AS part_number, COALESCE(i.bu_id, pn.bu_id) AS bu_id, bu.bu_name AS business_unit,
@@ -2202,17 +2216,20 @@ def pas_pallet_pieces(container_id: int, limit: int = Query(2000,ge=1,le=2000)):
         LEFT JOIN dbo.ssi_PaS_Users u ON u.user_id=p.scanned_by_user_id
         WHERE c.container_id=?
         ORDER BY l.level_number,p.scanned_at,p.container_piece_id
-    """,(limit,container_id))
+        OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
+    """,(container_id,offset,limit))
 
 @pack_and_ship_router.get("/pieces/find", dependencies=[Depends(verify)])
-def pas_find_piece(serial: str = Query(..., min_length=1, max_length=128), bu_id: str | None = None):
+def pas_find_piece(serial: str = Query(..., min_length=1, max_length=128), bu_id: str | None = None, offset: int = 0, limit: int = Query(100, ge=1, le=2000)):
+    if offset < 0:
+        raise HTTPException(status_code=422, detail="offset must be nonnegative")
     """Find the current pallet assignment of an SSI/client serial across all dates."""
     serial = serial.strip()
     if not serial:
         raise HTTPException(status_code=400, detail="serial cannot be empty")
     bu_filter, bu_params = _pas_bu_filter(bu_id, "COALESCE(i.bu_id, pn.bu_id)")
     return _pas_fetch(f"""
-        SELECT TOP (100) p.container_piece_id, p.product_id, p.scanned_at,
+        SELECT p.container_piece_id, p.product_id, p.scanned_at,
           u.name AS scanned_by, c.container_id, c.container_code, c.status AS container_status,
           l.level_number, q.frameSN AS serial_ssi, q.fpcaSN AS serial_client,
           pn.ssiPN AS part_number, COALESCE(i.bu_id, pn.bu_id) AS bu_id, bu.bu_name AS business_unit
@@ -2226,7 +2243,8 @@ def pas_find_piece(serial: str = Query(..., min_length=1, max_length=128), bu_id
         LEFT JOIN dbo.ssi_PaS_Users u ON u.user_id=p.scanned_by_user_id
         WHERE (q.frameSN = ? OR q.fpcaSN = ?) {bu_filter}
         ORDER BY p.scanned_at DESC,p.container_piece_id DESC
-    """, (serial, serial, *bu_params))
+        OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
+    """, (serial, serial, *bu_params, offset, limit))
 
 
 # Incremental, cursor-based feed: production incident alerts must never depend on a
@@ -2280,11 +2298,13 @@ def pas_incident_alert_feed(
 # Router registration must follow all @pack_and_ship_router route declarations.
 
 @pack_and_ship_router.get("/blocked", dependencies=[Depends(verify)])
-def pas_blocked(limit: int = Query(2000, ge=1, le=2000), bu_id: str | None = None):
+def pas_blocked(limit: int = Query(2000, ge=1, le=2000), bu_id: str | None = None, offset: int = 0):
+    if offset < 0:
+        raise HTTPException(status_code=422, detail="offset must be nonnegative")
     """Current unresolved blocks, independent of any selected report date range."""
     bu_filter, bu_params = _pas_bu_filter(bu_id, "COALESCE(scanned_bu.bu_id, pn.bu_id)")
     return _pas_fetch(f"""
-        SELECT TOP (?) r.rejection_id, r.container_id, c.container_code,
+        SELECT r.rejection_id, r.container_id, c.container_code,
           r.rejection_type, r.ssi_scan, r.client_scan, r.rejection_reason,
           r.detected_at, r.status AS approval_status, r.resolved_at,
           COALESCE(scanned_bu.bu_id, pn.bu_id) AS bu_id, bu.bu_name AS business_unit,
@@ -2298,6 +2318,7 @@ def pas_blocked(limit: int = Query(2000, ge=1, le=2000), bu_id: str | None = Non
         LEFT JOIN dbo.ssi_PaS_Users u ON u.user_id=r.detected_by_user_id
         WHERE r.status='BLOCKED' {bu_filter}
         ORDER BY r.detected_at DESC, r.rejection_id DESC
-    """,(limit,*bu_params))
+        OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
+    """,(*bu_params,offset,limit))
 
 app.include_router(pack_and_ship_router)
