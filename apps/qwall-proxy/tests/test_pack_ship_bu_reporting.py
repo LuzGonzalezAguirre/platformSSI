@@ -66,7 +66,7 @@ class PackShipBuReportingTests(unittest.TestCase):
             with self.subTest(endpoint=name):
                 sql, params = self.query(name, start, end, 50, "3,10")
                 self.assertIn(" IN (?, ?)", sql)
-                self.assertEqual(params[-2:], (3, 10))
+                self.assertEqual(params[-4:], (3, 10, 0, 50))
                 self.calls.clear()
         for name in ("pas_kpis", "pas_trends"):
             with self.subTest(endpoint=name):
@@ -98,11 +98,18 @@ class PackShipBuReportingTests(unittest.TestCase):
     def test_current_blocks_and_global_serial_search_remain_client_scoped(self):
         sql, params = self.query("pas_blocked", 200, "3,10")
         self.assertIn("r.status='BLOCKED'", sql)
-        self.assertEqual(params[-2:], (3, 10))
+        self.assertEqual(params[-4:], (3, 10, 0, 200))
         self.calls.clear()
         sql, params = self.query("pas_find_piece", "SERIAL1", "3,10")
         self.assertIn("(q.frameSN = ? OR q.fpcaSN = ?)", sql)
-        self.assertEqual(params, ("SERIAL1", "SERIAL1", 3, 10))
+        self.assertEqual(params, ("SERIAL1", "SERIAL1", 3, 10, 0, 100))
+
+    def test_export_pages_have_stable_order_and_offset(self):
+        start, end = date(2026, 12, 1), date(2026, 12, 17)
+        sql, params = self.query("pas_pieces", start, end, 2000, "3", 2000)
+        self.assertIn("ORDER BY p.scanned_at DESC, p.container_piece_id DESC", sql)
+        self.assertIn("OFFSET ? ROWS FETCH NEXT ? ROWS ONLY", sql)
+        self.assertEqual(params[-3:], (3, 2000, 2000))
 
     def test_rejects_invalid_business_units(self):
         for raw in ("-1", "abc", "3,0", "3; DROP TABLE x", ",".join(["3"] * 31)):
