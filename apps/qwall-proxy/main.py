@@ -1970,6 +1970,22 @@ def _pas_bu_filter(bu_id: str | None, expression: str) -> tuple[str, tuple[int, 
     return f" AND {expression} IN ({', '.join('?' for _ in ids)})", ids
 
 
+# A pallet has no stored BU column. Use its latest verified Q-Wall inspection
+# for populated pallets, falling back to the pallet configuration for empty ones.
+_PAS_CONTAINER_BU_APPLY = """
+        OUTER APPLY (
+          SELECT TOP (1) COALESCE(ins.bu_id, scanned_pn.bu_id) AS bu_id
+          FROM dbo.ssi_PaS_ContainerLevels bl
+          JOIN dbo.ssi_PaS_ContainerPieces bp ON bp.container_level_id=bl.container_level_id
+          JOIN dbo.ssi_Products product ON product.product_id=bp.product_id
+          JOIN dbo.ssi_PartNumbers scanned_pn ON scanned_pn.pn_id=product.pn_id
+          LEFT JOIN dbo.ssi_Inspections ins ON ins.inspection_id=bp.verified_inspection_id
+          WHERE bl.container_id=c.container_id
+          ORDER BY bp.scanned_at DESC, bp.container_piece_id DESC
+        ) scanned_bu
+"""
+
+
 def _pas_fetch(sql: str, params: tuple):
     conn = None
     try:
@@ -1994,18 +2010,19 @@ def _pas_fetch(sql: str, params: tuple):
 def pas_pallets(start_date: _pas_date, end_date: _pas_date, limit: int = Query(500, ge=1, le=2000), bu_id: str | None = None):
     """Pallet creation cohort in UTC, with frozen level capacity and actual counts."""
     start, stop = _pas_dates(start_date, end_date)
-    bu_filter, bu_params = _pas_bu_filter(bu_id, "pn.bu_id")
+    bu_filter, bu_params = _pas_bu_filter(bu_id, "COALESCE(scanned_bu.bu_id, pn.bu_id)")
     sql = f"""
         SELECT TOP (?) c.container_id, c.container_code, c.configuration_id, c.status,
             c.created_at, c.closed_at, u.name AS created_by,
-            pn.ssiPN AS part_number, pn.bu_id AS bu_id, bu.bu_name AS business_unit,
+            pn.ssiPN AS part_number, COALESCE(scanned_bu.bu_id, pn.bu_id) AS bu_id, bu.bu_name AS business_unit,
             COALESCE(cap.required_pieces, 0) AS required_pieces,
             COALESCE(qty.packed_pieces, 0) AS packed_pieces
         FROM dbo.ssi_PaS_Containers c
         LEFT JOIN dbo.ssi_PaS_Users u ON u.user_id=c.created_by_user_id
         LEFT JOIN dbo.ssi_PaS_PalletConfigurations cfg ON cfg.configuration_id=c.configuration_id
         LEFT JOIN dbo.ssi_PartNumbers pn ON pn.pn_id=cfg.pn_id
-        LEFT JOIN dbo.ssi_BusinessUnits bu ON bu.bu_id=pn.bu_id
+        {_PAS_CONTAINER_BU_APPLY}
+        LEFT JOIN dbo.ssi_BusinessUnits bu ON bu.bu_id=COALESCE(scanned_bu.bu_id, pn.bu_id)
         OUTER APPLY (
           SELECT SUM(l.required_pieces) AS required_pieces
           FROM dbo.ssi_PaS_ContainerLevels l WHERE l.container_id=c.container_id
@@ -2048,18 +2065,19 @@ def pas_pieces(start_date: _pas_date, end_date: _pas_date, limit: int = Query(50
 def pas_incidents(start_date: _pas_date, end_date: _pas_date, limit: int = Query(500, ge=1, le=2000), bu_id: str | None = None):
     """One row per rejection event, including multiple events for one blocking rejection."""
     start, stop = _pas_dates(start_date, end_date)
-    bu_filter, bu_params = _pas_bu_filter(bu_id, "pn.bu_id")
+    bu_filter, bu_params = _pas_bu_filter(bu_id, "COALESCE(scanned_bu.bu_id, pn.bu_id)")
     sql = f"""
         SELECT TOP (?) e.event_id, e.event_token, e.rejection_id, e.detected_at,
             e.rejection_type, e.ssi_scan, e.client_scan, e.rejection_reason,
-            c.container_code, c.container_id, pn.bu_id AS bu_id, bu.bu_name AS business_unit,
+            c.container_code, c.container_id, COALESCE(scanned_bu.bu_id, pn.bu_id) AS bu_id, bu.bu_name AS business_unit,
             u.name AS detected_by,
             r.status AS approval_status, r.resolved_at
         FROM dbo.ssi_PaS_ScanRejectionEvents e
         JOIN dbo.ssi_PaS_Containers c ON c.container_id=e.container_id
         LEFT JOIN dbo.ssi_PaS_PalletConfigurations cfg ON cfg.configuration_id=c.configuration_id
         LEFT JOIN dbo.ssi_PartNumbers pn ON pn.pn_id=cfg.pn_id
-        LEFT JOIN dbo.ssi_BusinessUnits bu ON bu.bu_id=pn.bu_id
+        {_PAS_CONTAINER_BU_APPLY}
+        LEFT JOIN dbo.ssi_BusinessUnits bu ON bu.bu_id=COALESCE(scanned_bu.bu_id, pn.bu_id)
         JOIN dbo.ssi_PaS_ScanRejections r ON r.rejection_id=e.rejection_id
         LEFT JOIN dbo.ssi_PaS_Users u ON u.user_id=e.detected_by_user_id
         WHERE e.detected_at >= ? AND e.detected_at < ? {bu_filter}
@@ -2071,17 +2089,20 @@ def pas_incidents(start_date: _pas_date, end_date: _pas_date, limit: int = Query
 def pas_kpis(start_date: _pas_date, end_date: _pas_date, bu_id: str | None = None):
     """Each KPI has an explicit UTC period and metric cohort."""
     start, stop = _pas_dates(start_date, end_date)
-    pallet_filter, pallet_ids = _pas_bu_filter(bu_id, "pn.bu_id")
+    pallet_filter, pallet_ids = _pas_bu_filter(bu_id, "COALESCE(scanned_bu.bu_id, pn.bu_id)")
     piece_filter, piece_ids = _pas_bu_filter(bu_id, "COALESCE(i.bu_id, pn.bu_id)")
+    container_apply = _PAS_CONTAINER_BU_APPLY if bu_id else ""
     sql = f"""
        SELECT
         (SELECT COUNT_BIG(*) FROM dbo.ssi_PaS_Containers c
          LEFT JOIN dbo.ssi_PaS_PalletConfigurations cfg ON cfg.configuration_id=c.configuration_id
          LEFT JOIN dbo.ssi_PartNumbers pn ON pn.pn_id=cfg.pn_id
+         {container_apply}
          WHERE c.created_at >= ? AND c.created_at < ? {pallet_filter}) AS pallets_created,
         (SELECT COUNT_BIG(*) FROM dbo.ssi_PaS_Containers c
          LEFT JOIN dbo.ssi_PaS_PalletConfigurations cfg ON cfg.configuration_id=c.configuration_id
          LEFT JOIN dbo.ssi_PartNumbers pn ON pn.pn_id=cfg.pn_id
+         {container_apply}
          WHERE c.closed_at >= ? AND c.closed_at < ? AND c.status='CLOSED'
            {pallet_filter}) AS pallets_closed,
         (SELECT COUNT_BIG(*) FROM dbo.ssi_PaS_ContainerPieces p
@@ -2093,11 +2114,13 @@ def pas_kpis(start_date: _pas_date, end_date: _pas_date, bu_id: str | None = Non
          JOIN dbo.ssi_PaS_Containers c ON c.container_id=e.container_id
          LEFT JOIN dbo.ssi_PaS_PalletConfigurations cfg ON cfg.configuration_id=c.configuration_id
          LEFT JOIN dbo.ssi_PartNumbers pn ON pn.pn_id=cfg.pn_id
+         {container_apply}
          WHERE e.detected_at >= ? AND e.detected_at < ? {pallet_filter}) AS incidents,
         (SELECT COUNT_BIG(*) FROM dbo.ssi_PaS_ScanRejections r
          JOIN dbo.ssi_PaS_Containers c ON c.container_id=r.container_id
          LEFT JOIN dbo.ssi_PaS_PalletConfigurations cfg ON cfg.configuration_id=c.configuration_id
          LEFT JOIN dbo.ssi_PartNumbers pn ON pn.pn_id=cfg.pn_id
+         {container_apply}
          WHERE r.status='BLOCKED' {pallet_filter}) AS blocked_rejections_current
     """
     return _pas_fetch(sql, (start, stop, *pallet_ids,
@@ -2111,11 +2134,11 @@ def pas_kpis(start_date: _pas_date, end_date: _pas_date, bu_id: str | None = Non
 @pack_and_ship_router.get("/closed-pallets", dependencies=[Depends(verify)])
 def pas_closed_pallets(start_date: _pas_date, end_date: _pas_date, limit: int = Query(2000, ge=1, le=2000), bu_id: str | None = None):
     start, stop = _pas_dates(start_date, end_date)
-    bu_filter, bu_params = _pas_bu_filter(bu_id, "pn.bu_id")
+    bu_filter, bu_params = _pas_bu_filter(bu_id, "COALESCE(scanned_bu.bu_id, pn.bu_id)")
     return _pas_fetch(f"""
         SELECT TOP (?) c.container_id, c.container_code, c.status,
           c.created_at, c.closed_at, u.name AS created_by,
-          pn.ssiPN AS part_number, pn.bu_id AS bu_id, bu.bu_name AS business_unit,
+          pn.ssiPN AS part_number, COALESCE(scanned_bu.bu_id, pn.bu_id) AS bu_id, bu.bu_name AS business_unit,
           DATEDIFF_BIG(SECOND,c.created_at,c.closed_at) AS fill_seconds,
           COALESCE(cap.required_pieces,0) AS required_pieces,
           COALESCE(qty.packed_pieces,0) AS packed_pieces
@@ -2123,7 +2146,8 @@ def pas_closed_pallets(start_date: _pas_date, end_date: _pas_date, limit: int = 
         LEFT JOIN dbo.ssi_PaS_Users u ON u.user_id=c.created_by_user_id
         LEFT JOIN dbo.ssi_PaS_PalletConfigurations cfg ON cfg.configuration_id=c.configuration_id
         LEFT JOIN dbo.ssi_PartNumbers pn ON pn.pn_id=cfg.pn_id
-        LEFT JOIN dbo.ssi_BusinessUnits bu ON bu.bu_id=pn.bu_id
+        {_PAS_CONTAINER_BU_APPLY}
+        LEFT JOIN dbo.ssi_BusinessUnits bu ON bu.bu_id=COALESCE(scanned_bu.bu_id, pn.bu_id)
         OUTER APPLY (
           SELECT SUM(l.required_pieces) AS required_pieces
           FROM dbo.ssi_PaS_ContainerLevels l WHERE l.container_id=c.container_id
@@ -2141,7 +2165,8 @@ def pas_closed_pallets(start_date: _pas_date, end_date: _pas_date, limit: int = 
 @pack_and_ship_router.get("/trends", dependencies=[Depends(verify)])
 def pas_trends(start_date: _pas_date, end_date: _pas_date, bu_id: str | None = None):
     start, stop = _pas_dates(start_date, end_date)
-    bu_filter, bu_params = _pas_bu_filter(bu_id, "pn.bu_id")
+    bu_filter, bu_params = _pas_bu_filter(bu_id, "COALESCE(scanned_bu.bu_id, pn.bu_id)")
+    container_apply = _PAS_CONTAINER_BU_APPLY if bu_id else ""
     return _pas_fetch(f"""
         SELECT CONVERT(varchar(10),CAST(c.closed_at AS date),23) AS date,
           COUNT_BIG(*) AS pallets_closed,
@@ -2152,6 +2177,7 @@ def pas_trends(start_date: _pas_date, end_date: _pas_date, bu_id: str | None = N
         FROM dbo.ssi_PaS_Containers c
         LEFT JOIN dbo.ssi_PaS_PalletConfigurations cfg ON cfg.configuration_id=c.configuration_id
         LEFT JOIN dbo.ssi_PartNumbers pn ON pn.pn_id=cfg.pn_id
+        {container_apply}
         WHERE c.status='CLOSED' AND c.closed_at>=? AND c.closed_at<?
           AND c.closed_at>=c.created_at {bu_filter}
         GROUP BY CAST(c.closed_at AS date)
@@ -2256,18 +2282,19 @@ def pas_incident_alert_feed(
 @pack_and_ship_router.get("/blocked", dependencies=[Depends(verify)])
 def pas_blocked(limit: int = Query(2000, ge=1, le=2000), bu_id: str | None = None):
     """Current unresolved blocks, independent of any selected report date range."""
-    bu_filter, bu_params = _pas_bu_filter(bu_id, "pn.bu_id")
+    bu_filter, bu_params = _pas_bu_filter(bu_id, "COALESCE(scanned_bu.bu_id, pn.bu_id)")
     return _pas_fetch(f"""
         SELECT TOP (?) r.rejection_id, r.container_id, c.container_code,
           r.rejection_type, r.ssi_scan, r.client_scan, r.rejection_reason,
           r.detected_at, r.status AS approval_status, r.resolved_at,
-          pn.bu_id AS bu_id, bu.bu_name AS business_unit,
+          COALESCE(scanned_bu.bu_id, pn.bu_id) AS bu_id, bu.bu_name AS business_unit,
           u.name AS detected_by
         FROM dbo.ssi_PaS_ScanRejections r
         JOIN dbo.ssi_PaS_Containers c ON c.container_id=r.container_id
         LEFT JOIN dbo.ssi_PaS_PalletConfigurations cfg ON cfg.configuration_id=c.configuration_id
         LEFT JOIN dbo.ssi_PartNumbers pn ON pn.pn_id=cfg.pn_id
-        LEFT JOIN dbo.ssi_BusinessUnits bu ON bu.bu_id=pn.bu_id
+        {_PAS_CONTAINER_BU_APPLY}
+        LEFT JOIN dbo.ssi_BusinessUnits bu ON bu.bu_id=COALESCE(scanned_bu.bu_id, pn.bu_id)
         LEFT JOIN dbo.ssi_PaS_Users u ON u.user_id=r.detected_by_user_id
         WHERE r.status='BLOCKED' {bu_filter}
         ORDER BY r.detected_at DESC, r.rejection_id DESC
