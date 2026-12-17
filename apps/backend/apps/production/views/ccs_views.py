@@ -330,6 +330,22 @@ class CcsAttendanceDailyView(APIView):
         return Response({"saved": saved, "summary": summary})
 
 # PackAndShip: CCS read-only integration via authenticated Q-Wall proxy.
+def _pack_ship_bu_ids(query_params):
+    """Accept repeated Q-Wall BU IDs; forward them as a validated CSV to CCS."""
+    raw = query_params.getlist("bu_id")
+    if not raw:
+        return None
+    if len(raw) > 30:
+        raise ValueError("Select no more than 30 business units")
+    try:
+        ids = sorted(set(int(item) for item in raw))
+    except (ValueError, TypeError):
+        raise ValueError("bu_id must contain positive integers")
+    if any(item <= 0 for item in ids):
+        raise ValueError("bu_id must contain positive integers")
+    return ",".join(str(item) for item in ids)
+
+
 class _PackAndShipReportView(APIView):
     permission_classes = [IsAuthenticated]
     resource = ""
@@ -344,7 +360,13 @@ class _PackAndShipReportView(APIView):
         if not start_date or not end_date or end_date < start_date or (end_date - start_date).days > 366:
             return Response({"error": "Invalid date range (maximum 366 days)"}, status=400)
         params = {"start_date": start, "end_date": end}
-        if self.resource != "kpis":
+        try:
+            bu_ids = _pack_ship_bu_ids(request.query_params)
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=400)
+        if bu_ids:
+            params["bu_id"] = bu_ids
+        if self.resource not in ("kpis", "trends"):
             raw_limit = request.query_params.get("limit", "500")
             try:
                 limit = int(raw_limit)
@@ -391,7 +413,14 @@ class PackAndShipBlockedView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return _proxy_get("/pack-and-ship/blocked", {"limit": 2000})
+        try:
+            bu_ids = _pack_ship_bu_ids(request.query_params)
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=400)
+        params = {"limit": 2000}
+        if bu_ids:
+            params["bu_id"] = bu_ids
+        return _proxy_get("/pack-and-ship/blocked", params)
 
 class PackAndShipFindPieceView(APIView):
     permission_classes = [IsAuthenticated]
@@ -400,4 +429,11 @@ class PackAndShipFindPieceView(APIView):
         serial = request.query_params.get("serial", "").strip()
         if not serial or len(serial) > 128:
             return Response({"error": "serial must contain 1 to 128 characters"}, status=400)
-        return _proxy_get("/pack-and-ship/pieces/find", {"serial": serial})
+        try:
+            bu_ids = _pack_ship_bu_ids(request.query_params)
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=400)
+        params = {"serial": serial}
+        if bu_ids:
+            params["bu_id"] = bu_ids
+        return _proxy_get("/pack-and-ship/pieces/find", params)
