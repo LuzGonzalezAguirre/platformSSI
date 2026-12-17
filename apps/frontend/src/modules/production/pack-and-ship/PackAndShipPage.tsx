@@ -6,6 +6,8 @@ import {
   Tooltip, XAxis, YAxis,
 } from "recharts";
 import FilterBar from "../../../components/common/FilterBar";
+import BUSelect from "../../../components/common/BUSelect";
+import { QWallService, type QWallBusinessUnit } from "../../quality/services/qwall.service";
 import { useStandardFilters } from "../../../components/common/useStandardFilters";
 import apiClient from "../../../services/api.client";
 import "./pack-and-ship.css";
@@ -18,18 +20,18 @@ interface Pallet {
   container_id: number; container_code: string; status: string;
   created_at: string; closed_at: string | null; created_by: string | null;
   required_pieces: number; packed_pieces: number; fill_seconds?: number | null;
-  part_number: string | null;
+  part_number: string | null; bu_id?: number | null; business_unit?: string | null;
 }
 interface Piece {
   container_piece_id: number; container_code: string; part_number: string;
   serial_ssi: string | null; serial_client: string | null; level_number: number;
-  scanned_by: string | null; scanned_at: string; business_unit?: string | null;
+  scanned_by: string | null; scanned_at: string; bu_id?: number | null; business_unit?: string | null;
 }
 interface Incident {
   event_id: number; rejection_id: number; container_code: string; detected_at: string;
   rejection_type: string; rejection_reason: string; approval_status: string;
   ssi_scan: string; client_scan: string | null; detected_by: string | null;
-  resolved_at: string | null;
+  resolved_at: string | null; bu_id?: number | null; business_unit?: string | null;
 }
 interface Trend {
   date: string; pallets_closed: number; avg_fill_seconds: number;
@@ -90,6 +92,8 @@ export default function PackAndShipPage() {
   const { t, i18n } = useTranslation();
   const locale = i18n.language.startsWith("es") ? "es-MX" : "en-US";
   const { draft, setDraft, applied, apply } = useStandardFilters("last_7_days");
+  const [buCatalog, setBuCatalog] = useState<QWallBusinessUnit[]>([]);
+  const [buError, setBuError] = useState("");
   const [revision, setRevision] = useState(0);
   const [kpis, setKpis] = useState<Kpis | null>(null);
   const [pallets, setPallets] = useState<Pallet[]>([]);
@@ -109,6 +113,7 @@ export default function PackAndShipPage() {
   const [lookupError, setLookupError] = useState("");
   const [status, setStatus] = useState("ALL");
   const [partNumber, setPartNumber] = useState("ALL");
+  const [operator, setOperator] = useState("ALL");
   const [group, setGroup] = useState<Group>("day");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -116,6 +121,14 @@ export default function PackAndShipPage() {
   const tr = (key: string) => t(`packAndShip.${key}`);
   const statusLabel = (value: string) => t(`packAndShip.status.${value}`, { defaultValue: value });
   const incidentType = (value: string) => t(`packAndShip.incidentTypes.${value}`, { defaultValue: value.replace(/_/g, " ") });
+
+  useEffect(() => {
+    let cancelled = false;
+    QWallService.getBusinessUnits()
+      .then(units => { if (!cancelled) setBuCatalog(units); })
+      .catch(() => { if (!cancelled) setBuError(tr("businessUnitsError")); });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -126,7 +139,10 @@ export default function PackAndShipPage() {
           (Date.parse(applied.end) - Date.parse(applied.start)) / 86400000 > 366) {
           throw new Error(tr("invalidRange"));
         }
-        const params = { start_date: applied.start, end_date: applied.end };
+        const params = {
+          start_date: applied.start, end_date: applied.end,
+          ...(applied.bu.length ? { bu_id: applied.bu } : {}),
+        };
         const [summary, opened, closed, scans, events, series, pending] = await Promise.all([
           get<Kpis>("kpis", params, controller.signal),
           get<Pallet>("pallets", { ...params, limit: rowsLimit }, controller.signal),
@@ -134,7 +150,7 @@ export default function PackAndShipPage() {
           get<Piece>("pieces", { ...params, limit: rowsLimit }, controller.signal),
           get<Incident>("incidents", { ...params, limit: rowsLimit }, controller.signal),
           get<Trend>("trends", params, controller.signal),
-          get<Incident>("blocked", {limit: rowsLimit}, controller.signal),
+          get<Incident>("blocked", { limit: rowsLimit, ...(applied.bu.length ? { bu_id: applied.bu } : {}) }, controller.signal),
         ]);
         if (controller.signal.aborted) return;
         setKpis(summary[0] || null);
@@ -173,19 +189,29 @@ export default function PackAndShipPage() {
 
   const data = useMemo(() => aggregate(trends, group), [trends, group]);
   const availablePartNumbers = useMemo(() =>
-    Array.from(new Set(pallets.map(row => row.part_number).filter((part): part is string => !!part)))
+    Array.from(new Set([...pallets, ...closedPallets, ...pieces].map(row => row.part_number)
+      .filter((part): part is string => !!part)))
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
-  [pallets]);
+  [pallets, closedPallets, pieces]);
+  const availableOperators = useMemo(() =>
+    Array.from(new Set((reportTab === "pallets" ? pallets.map(row => row.created_by)
+      : pieces.map(row => row.scanned_by))
+      .filter((name): name is string => !!name)))
+      .sort((a, b) => a.localeCompare(b)),
+  [pallets, pieces, reportTab]);
   const filtered = useMemo(() => pallets.filter(row =>
     (status === "ALL" || row.status === status) &&
     (partNumber === "ALL" || row.part_number === partNumber) &&
+    (operator === "ALL" || row.created_by === operator) &&
     [row.container_code, row.created_by || "", row.part_number || ""]
       .some(text => text.toLowerCase().includes(search.toLowerCase())),
-  ), [pallets, status, partNumber, search]);
+  ), [pallets, status, partNumber, operator, search]);
   const shownPieces = useMemo(() => pieces.filter(row =>
+    (partNumber === "ALL" || row.part_number === partNumber) &&
+    (operator === "ALL" || row.scanned_by === operator) &&
     [row.serial_ssi || "", row.serial_client || "", row.container_code, row.part_number || ""]
       .some(value => value.toLowerCase().includes(search.toLowerCase()))
-  ), [pieces, search]);
+  ), [pieces, search, partNumber, operator]);
   const runSerialLookup = async () => {
     const serial = search.trim();
     if (!serial || serial.length > 128) {
@@ -197,7 +223,7 @@ export default function PackAndShipPage() {
     setLookupError("");
     try {
       const result = await apiClient.get<{ data: Piece[] }>("/production/pack-and-ship/pieces/find/", {
-        params: { serial },
+        params: { serial, ...(applied.bu.length ? { bu_id: applied.bu } : {}) },
       });
       setSerialLookup(result.data.data);
     } catch (e: unknown) {
@@ -212,35 +238,40 @@ export default function PackAndShipPage() {
     { key: "pieces_packed", accent: "#3b82f6" }, { key: "incidents", accent: "#f59e0b" },
     { key: "blocked_rejections_current", accent: "#ef4444" },
   ];
-  const onApply = () => { setDialog(null); setSerialLookup(null); setLookupError(""); apply(); setRevision(v => v + 1); };
+  const onApply = () => {
+    setDialog(null); setSerialLookup(null); setLookupError("");
+    setPartNumber("ALL"); setOperator("ALL");
+    apply(); setRevision(v => v + 1);
+  };
 
   const header = (columns: string[]) => <thead><tr>{columns.map(col => <th key={col}>{tr(`columns.${col}`)}</th>)}</tr></thead>;
   const palletTable = (items: Pallet[]) => <div className="pas-table-scroll"><table className="pas-table">
-    {header(["container", "part", "status", "pieces", "progress", "fillTime", "created", "closed", "operator"])}
+    {header(["container", "bu", "part", "status", "pieces", "progress", "fillTime", "created", "closed", "operator"])}
     <tbody>{items.map(p => <tr key={p.container_id} onClick={() => setDialog({ kind: "pallet", pallet: p })}
       className="pas-clickable" tabIndex={0} role="button" onKeyDown={event => { if (event.key === "Enter") setDialog({ kind: "pallet", pallet: p }); }}>
       <td><strong>{p.container_code}</strong></td>
+      <td>{p.business_unit || "—"}</td>
       <td>{p.part_number || "—"}</td>
       <td><span className={`pas-status ${p.status.toLowerCase()}`}>{statusLabel(p.status)}</span></td>
       <td>{p.packed_pieces}/{p.required_pieces}</td>
       <td><span className="pas-progress"><span style={{ width: `${percent(p.packed_pieces, p.required_pieces)}%` }} /></span> {percent(p.packed_pieces, p.required_pieces)}%</td>
       <td>{duration(durationSeconds(p))}</td><td>{time(p.created_at, locale)}</td><td>{time(p.closed_at, locale)}</td><td>{p.created_by || "—"}</td>
-    </tr>)}{items.length === 0 && <tr><td colSpan={9} className="pas-empty">{tr("noData")}</td></tr>}</tbody>
+    </tr>)}{items.length === 0 && <tr><td colSpan={10} className="pas-empty">{tr("noData")}</td></tr>}</tbody>
   </table></div>;
   const pieceTable = (items: Piece[]) => <div className="pas-table-scroll"><table className="pas-table">
-    {header(["container", "part", "ssiSerial", "clientSerial", "level", "operator", "scanned"])}
+    {header(["container", "bu", "part", "ssiSerial", "clientSerial", "level", "operator", "scanned"])}
     <tbody>{items.map(p => <tr key={p.container_piece_id}>
-      <td>{p.container_code}</td><td>{p.part_number || "—"}</td><td>{p.serial_ssi || "—"}</td>
+      <td>{p.container_code}</td><td>{p.business_unit || "—"}</td><td>{p.part_number || "—"}</td><td>{p.serial_ssi || "—"}</td>
       <td>{p.serial_client || "—"}</td><td>{p.level_number}</td><td>{p.scanned_by || "—"}</td><td>{time(p.scanned_at, locale)}</td>
-    </tr>)}{!items.length && <tr><td colSpan={7} className="pas-empty">{tr("noData")}</td></tr>}</tbody>
+    </tr>)}{!items.length && <tr><td colSpan={8} className="pas-empty">{tr("noData")}</td></tr>}</tbody>
   </table></div>;
   const incidentTable = (items: Incident[]) => <div className="pas-table-scroll"><table className="pas-table">
-    {header(["event", "container", "type", "reason", "approval", "detected", "ssiSerial", "clientSerial"])}
+    {header(["event", "container", "bu", "type", "reason", "approval", "detected", "ssiSerial", "clientSerial"])}
     <tbody>{items.map(i => <tr key={i.event_id ?? `blocked-${i.rejection_id}`}>
-      <td>#{i.event_id ?? i.rejection_id}</td><td>{i.container_code}</td><td>{incidentType(i.rejection_type)}</td>
+      <td>#{i.event_id ?? i.rejection_id}</td><td>{i.container_code}</td><td>{i.business_unit || "—"}</td><td>{incidentType(i.rejection_type)}</td>
       <td className="pas-wrap">{i.rejection_reason}</td><td>{i.approval_status}</td>
       <td>{time(i.detected_at, locale)}</td><td>{i.ssi_scan}</td><td>{i.client_scan || "—"}</td>
-    </tr>)}{!items.length && <tr><td colSpan={8} className="pas-empty">{tr("noData")}</td></tr>}</tbody>
+    </tr>)}{!items.length && <tr><td colSpan={9} className="pas-empty">{tr("noData")}</td></tr>}</tbody>
   </table></div>;
 
   const modalContent = () => {
@@ -250,6 +281,7 @@ export default function PackAndShipPage() {
       return <>
         <div className="pas-detail-summary"><strong>{p.container_code}</strong>
           <span className={`pas-status ${p.status.toLowerCase()}`}>{statusLabel(p.status)}</span>
+          <span>{tr("columns.bu")}: {p.business_unit || "—"}</span>
           <span>{tr("columns.part")}: {p.part_number || "—"}</span>
           <span>{p.packed_pieces}/{p.required_pieces} {tr("columns.pieces")}</span>
           <span><Clock3 size={15} /> {duration(durationSeconds(p))}</span>
@@ -271,8 +303,11 @@ export default function PackAndShipPage() {
   return <div className="pas-page pas-standard">
     <header className="pas-header"><div><h1>{tr("title")}</h1><p className="pas-muted">{tr("subtitle")}</p></div>
       <FilterBar draft={draft} setDraft={setDraft} onApply={onApply} loading={loading}
-        showBU={false} showWorkcenter={false} showShift={false} defaultDatePreset="last_7_days" />
+        showBU={false} showWorkcenter={false} showShift={false} defaultDatePreset="last_7_days"
+        extra={<BUSelect value={draft.bu} onChange={(bu) => setDraft({ ...draft, bu })}
+          options={buCatalog.map(bu => ({ value: String(bu.bu_id), label: bu.bu_name }))} />} />
     </header>
+    {buError && <div className="pas-error" role="alert">{buError}</div>}
     {error && <div className="pas-error" role="alert">{error}</div>}
     {loading && <div className="pas-info" role="status">{tr("loading")}</div>}
     {truncated && <div className="pas-info">{tr("truncated")}</div>}
@@ -315,11 +350,11 @@ export default function PackAndShipPage() {
         <div className="pas-tabs pas-report-tabs" role="tablist" aria-label={tr("reportTitle")}>
           <button type="button" role="tab" aria-selected={reportTab === "pallets"}
             className={reportTab === "pallets" ? "active" : ""}
-            onClick={() => { setReportTab("pallets"); setSearch(""); setSerialLookup(null); setLookupError(""); }}>
+            onClick={() => { setReportTab("pallets"); setSearch(""); setPartNumber("ALL"); setOperator("ALL"); setSerialLookup(null); setLookupError(""); }}>
             {tr("tabs.pallets")}</button>
           <button type="button" role="tab" aria-selected={reportTab === "pieces"}
             className={reportTab === "pieces" ? "active" : ""}
-            onClick={() => { setReportTab("pieces"); setSearch(""); setSerialLookup(null); setLookupError(""); }}>
+            onClick={() => { setReportTab("pieces"); setSearch(""); setPartNumber("ALL"); setOperator("ALL"); setSerialLookup(null); setLookupError(""); }}>
             {tr("tabs.pieces")}</button>
         </div></div>
       <div className="pas-toolbar pas-report-toolbar">
@@ -328,18 +363,20 @@ export default function PackAndShipPage() {
           value={search} onChange={e => { setSearch(e.target.value); setSerialLookup(null); setLookupError(""); }}
           onKeyDown={e => { if (e.key === "Enter" && reportTab === "pieces") void runSerialLookup(); }}
           placeholder={reportTab === "pieces" ? tr("searchSerial") : tr("search")}/></label>
+        <select aria-label={tr("filterPartNumber")} value={partNumber} onChange={e => setPartNumber(e.target.value)}>
+          <option value="ALL">{tr("allPartNumbers")}</option>
+          {availablePartNumbers.map(part => <option key={part} value={part}>{part}</option>)}
+        </select>
+        <select aria-label={tr("filterOperator")} value={operator} onChange={e => setOperator(e.target.value)}>
+          <option value="ALL">{tr("allOperators")}</option>
+          {availableOperators.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
         {reportTab === "pallets" ? (
-          <>
-          <select aria-label={tr("filterPartNumber")} value={partNumber} onChange={e => setPartNumber(e.target.value)}>
-            <option value="ALL">{tr("allPartNumbers")}</option>
-            {availablePartNumbers.map(part => <option key={part} value={part}>{part}</option>)}
-          </select>
           <select aria-label={tr("filterStatus")} value={status} onChange={e => setStatus(e.target.value)}>
             <option value="ALL">{tr("allStatuses")}</option>
             {["OPEN","CLOSED","PARTIAL","CANCELLED","TRANSFERRED"].map(v =>
               <option key={v} value={v}>{statusLabel(v)}</option>)}
           </select>
-          </>
         ) : (
           <button type="button" className="pas-button primary" disabled={lookupLoading || !search.trim()}
             onClick={() => void runSerialLookup()}>{lookupLoading ? tr("loading") : tr("findAnyDate")}</button>
