@@ -340,7 +340,12 @@
     "allPartNumbers": "All part numbers",
     "filterOperator": "Filter by operator",
     "allOperators": "All operators",
-    "businessUnitsError": "Unable to load the client catalog; check the CCS connection."
+    "businessUnitsError": "Unable to load the client catalog; check the CCS connection.",
+    "exportAll": "Full Excel report",
+    "exportSearch": "Export search",
+    "exportExcel": "Download Excel",
+    "exportError": "Unable to download Excel.",
+    "exportTooLarge": "The export exceeds 100,000 records. Select a shorter date range."
   },
   "nav": {
     "sections": {
