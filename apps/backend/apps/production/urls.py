@@ -90,3 +90,6 @@ urlpatterns += [path("pack-and-ship/blocked/", production_view(PackAndShipBlocke
 
 from apps.production.views.ccs_views import PackAndShipFindPieceView
 urlpatterns += [path("pack-and-ship/pieces/find/", production_view(PackAndShipFindPieceView))]
+
+from apps.production.views.ccs_views import PackAndShipExportView
+urlpatterns += [path("pack-and-ship/export/", production_view(PackAndShipExportView))]
