@@ -330,6 +330,15 @@ class CcsAttendanceDailyView(APIView):
         return Response({"saved": saved, "summary": summary})
 
 # PackAndShip: CCS read-only integration via authenticated Q-Wall proxy.
+class PackAndShipBusinessUnitsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        # Same CCS catalog as Q-Wall, without requiring Q-Wall settings access.
+        return _proxy_get("/settings/business-units")
+
+
+
 def _pack_ship_bu_ids(query_params):
     """Accept repeated Q-Wall BU IDs; forward them as a validated CSV to CCS."""
     raw = query_params.getlist("bu_id")
