@@ -259,8 +259,8 @@
     "addChildShort": "Agregar"
   },
   "packAndShip": {
-    "title": "Pack and Ship Volvo",
-    "subtitle": "Seguimiento de empaque, tiempos de llenado y cierre de pallets.",
+    "title": "Pack and Ship",
+    "subtitle": "Seguimiento de empaque, tiempos de llenado y cierre de pallets de todos los clientes.",
     "loading": "Consultando CCS...",
     "loadError": "No fue posible consultar CCS.",
     "invalidRange": "El rango de fechas no es válido (máximo 366 días).",
@@ -276,7 +276,7 @@
     "reportNote": "Pallets creados en el periodo. Haz clic en una fila para ver sus piezas.",
     "palletDetail": "Detalle del pallet",
     "noData": "Sin registros para este periodo.",
-    "search": "Buscar contenedor u operador",
+    "search": "Buscar contenedor, modelo u operador",
     "filterStatus": "Filtrar por estado",
     "allStatuses": "Todos los estados",
     "records": "registros",
@@ -324,7 +324,8 @@
       "type": "Tipo",
       "reason": "Motivo",
       "approval": "Autorización",
-      "detected": "Detectado"
+      "detected": "Detectado",
+      "bu": "Cliente / BU"
     },
     "tabs": {
       "pallets": "Pallets",
@@ -333,10 +334,13 @@
     "pieceReportNote": "Piezas escaneadas en el periodo. Busca por Serial SSI o Serial Client para localizar su pallet.",
     "searchSerial": "Buscar Serial SSI, Serial Client, pallet o número de parte",
     "findAnyDate": "Buscar SN en todo el historial",
-    "globalSearchNotice": "Resultado de búsqueda exacta por serial en todos los periodos, independiente del filtro de fechas.",
+    "globalSearchNotice": "Búsqueda exacta de serial en todas las fechas, limitada a los clientes seleccionados; no aplica los filtros locales de modelo u operador.",
     "invalidSerial": "Ingresa un número de serie de 1 a 128 caracteres.",
     "filterPartNumber": "Filtrar por número de parte",
-    "allPartNumbers": "Todos los números de parte"
+    "allPartNumbers": "Todos los números de parte",
+    "filterOperator": "Filtrar por operador",
+    "allOperators": "Todos los operadores",
+    "businessUnitsError": "No se pudo cargar el catálogo de clientes; comprueba la conexión a CCS."
   },
   "nav": {
     "sections": {
