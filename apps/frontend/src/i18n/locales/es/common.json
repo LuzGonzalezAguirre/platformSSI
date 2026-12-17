@@ -340,7 +340,12 @@
     "allPartNumbers": "Todos los números de parte",
     "filterOperator": "Filtrar por operador",
     "allOperators": "Todos los operadores",
-    "businessUnitsError": "No se pudo cargar el catálogo de clientes; comprueba la conexión a CCS."
+    "businessUnitsError": "No se pudo cargar el catálogo de clientes; comprueba la conexión a CCS.",
+    "exportAll": "Excel general",
+    "exportSearch": "Excel de búsqueda",
+    "exportExcel": "Descargar Excel",
+    "exportError": "No fue posible descargar el Excel.",
+    "exportTooLarge": "La exportación supera 100,000 registros. Selecciona un periodo más corto."
   },
   "nav": {
     "sections": {
