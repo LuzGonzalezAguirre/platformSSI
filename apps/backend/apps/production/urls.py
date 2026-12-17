@@ -66,9 +66,10 @@ urlpatterns = [
 # PackAndShip read-only dashboards
 from apps.production.views.ccs_views import (
     PackAndShipKpisView, PackAndShipPalletsView,
-    PackAndShipPiecesView, PackAndShipIncidentsView,
+    PackAndShipPiecesView, PackAndShipIncidentsView, PackAndShipBusinessUnitsView,
 )
 urlpatterns += [
+    path("pack-and-ship/business-units/", production_view(PackAndShipBusinessUnitsView)),
     path("pack-and-ship/kpis/", production_view(PackAndShipKpisView)),
     path("pack-and-ship/pallets/", production_view(PackAndShipPalletsView)),
     path("pack-and-ship/pieces/", production_view(PackAndShipPiecesView)),
