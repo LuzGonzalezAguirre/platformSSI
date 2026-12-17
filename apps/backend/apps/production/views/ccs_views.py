@@ -446,3 +446,104 @@ class PackAndShipFindPieceView(APIView):
         if bu_ids:
             params["bu_id"] = bu_ids
         return _proxy_get("/pack-and-ship/pieces/find", params)
+
+
+class PackAndShipExportView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from datetime import date
+        from django.http import HttpResponse
+        from apps.production.services.pack_ship_export import SCHEMAS, build_workbook, matches_report
+
+        q = request.query_params
+        scope = q.get("scope", "pallets")
+        allowed = {"pallets", "pieces", "closed-pallets", "incidents", "blocked", "all", "pallet", "serial"}
+        if scope not in allowed:
+            return Response({"error": "Invalid export scope"}, status=400)
+        try:
+            bu = _pack_ship_bu_ids(q)
+            if scope not in ("pallet", "serial", "blocked"):
+                start, end = date.fromisoformat(q.get("start_date", "")), date.fromisoformat(q.get("end_date", ""))
+                if end < start or (end - start).days > 366:
+                    raise ValueError("Invalid date range")
+            if scope == "pallet":
+                container_id = int(q.get("container_id", "0"))
+                if container_id <= 0:
+                    raise ValueError("Invalid pallet")
+            if scope == "serial":
+                serial = q.get("serial", "").strip()
+                if not serial or len(serial) > 128:
+                    raise ValueError("Invalid serial")
+        except (ValueError, TypeError) as exc:
+            return Response({"error": str(exc)}, status=400)
+
+        params = {}
+        if scope not in ("pallet", "serial", "blocked"):
+            params.update(start_date=start.isoformat(), end_date=end.isoformat())
+        if bu and scope != "pallet":
+            params["bu_id"] = bu
+        filters = {k: q.get(k, "") for k in ("search", "part_number", "operator", "status")}
+        if any(len(v) > 256 for v in filters.values()):
+            return Response({"error": "Filter too long"}, status=400)
+        resources = ["kpis", "pallets", "closed-pallets", "pieces", "incidents", "blocked", "trends"] if scope == "all" else [scope]
+        sheets = []
+        total = 0
+        max_rows = 100000
+        for resource in resources:
+            proxy_path = resource
+            schema = resource
+            args = dict(params)
+            if resource == "blocked":
+                args.pop("start_date", None)
+                args.pop("end_date", None)
+            elif resource == "pallet":
+                proxy_path = f"pallets/{container_id}/pieces"
+                schema = "pieces"
+            elif resource == "serial":
+                proxy_path = "pieces/find"
+                schema = "pieces"
+                args["serial"] = serial
+
+            rows = []
+            offset = 0
+            paged = resource not in ("kpis", "trends")
+            while True:
+                page_args = {**args, "offset": offset, "limit": 2000} if paged else args
+                reply = _proxy_get("/pack-and-ship/" + proxy_path, page_args)
+                if reply.status_code != 200:
+                    return reply
+                batch = reply.data.get("data")
+                if not isinstance(batch, list):
+                    return Response({"error": "Unexpected CCS response"}, status=502)
+                total += len(batch)
+                if total > max_rows:
+                    return Response({"error": "Export exceeds 100,000 records; select a shorter date range"}, status=413)
+                if scope in ("pallets", "pieces"):
+                    rows.extend(row for row in batch if matches_report(row, resource, **filters))
+                else:
+                    rows.extend(batch)
+                if not paged or len(batch) < 2000:
+                    break
+                offset += len(batch)
+            name, columns = SCHEMAS[schema]
+            sheets.append((name, columns, rows))
+
+        metadata = {"Reporte": scope, "Inicio UTC": params.get("start_date", "Sin filtro"),
+                    "Fin UTC": params.get("end_date", "Sin filtro"),
+                    "BU IDs": bu or "Todas", "Zona horaria de registros": "America/Tijuana"}
+        if scope in ("pallets", "pieces"):
+            metadata.update(filters)
+        elif scope == "pallet":
+            metadata["Pallet ID"] = container_id
+        elif scope == "serial":
+            metadata["Serial"] = serial
+        filename = f"pack-and-ship-{scope}"
+        if scope == "pallet":
+            filename += f"-{container_id}"
+        elif "start_date" in params:
+            filename += f"-{params['start_date']}-{params['end_date']}"
+        response = HttpResponse(build_workbook(sheets, metadata),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        response["Content-Disposition"] = f'attachment; filename="{filename}.xlsx"'
+        return response
