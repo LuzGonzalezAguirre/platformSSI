@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Clock3, PackageCheck, Search, X } from "lucide-react";
+import { AlertTriangle, Clock3, Download, PackageCheck, Search, X } from "lucide-react";
 import {
   Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
@@ -118,6 +118,8 @@ export default function PackAndShipPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [truncated, setTruncated] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
   const tr = (key: string) => t(`packAndShip.${key}`);
   const statusLabel = (value: string) => t(`packAndShip.status.${value}`, { defaultValue: value });
   const incidentType = (value: string) => t(`packAndShip.incidentTypes.${value}`, { defaultValue: value.replace(/_/g, " ") });
@@ -233,6 +235,51 @@ export default function PackAndShipPage() {
       setLookupLoading(false);
     }
   };
+  const exportExcel = async (scope: string, extra: Record<string, unknown> = {}, filename?: string) => {
+    setExporting(true); setExportError("");
+    try {
+      const result = await apiClient.get<Blob>("/production/pack-and-ship/export/", {
+        params: { scope, start_date: applied.start, end_date: applied.end,
+          ...(applied.bu.length ? { bu_id: applied.bu } : {}), ...extra },
+        responseType: "blob",
+      });
+      const url = URL.createObjectURL(result.data);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename || `pack-and-ship-${scope}-${applied.start}-${applied.end}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e: unknown) {
+      const response = (e as { response?: { status?: number } })?.response;
+      setExportError(tr(response?.status === 413 ? "exportTooLarge" : "exportError"));
+    } finally {
+      setExporting(false);
+    }
+  };
+  const exportSearch = () => {
+    if (reportTab === "pieces" && serialLookup !== null) {
+      void exportExcel("serial", { serial: search.trim() });
+    } else {
+      void exportExcel(reportTab, {
+        search, part_number: partNumber === "ALL" ? "" : partNumber,
+        operator: operator === "ALL" ? "" : operator,
+        status: reportTab === "pallets" && status !== "ALL" ? status : "",
+      });
+    }
+  };
+  const exportDialog = () => {
+    if (!dialog) return;
+    if (dialog.kind === "pallet") {
+      void exportExcel("pallet", { container_id: dialog.pallet.container_id },
+        `pack-and-ship-${dialog.pallet.container_code.replace(/[^a-zA-Z0-9_-]/g, "_")}.xlsx`);
+      return;
+    }
+    const scopes: Record<KpiKey, string> = {
+      pallets_created: "pallets", pallets_closed: "closed-pallets", pieces_packed: "pieces",
+      incidents: "incidents", blocked_rejections_current: "blocked",
+    };
+    void exportExcel(scopes[dialog.key]);
+  };
   const kpiDefinitions: { key: KpiKey; accent: string }[] = [
     { key: "pallets_created", accent: "#2563eb" }, { key: "pallets_closed", accent: "#10b981" },
     { key: "pieces_packed", accent: "#3b82f6" }, { key: "incidents", accent: "#f59e0b" },
@@ -305,8 +352,11 @@ export default function PackAndShipPage() {
       <FilterBar draft={draft} setDraft={setDraft} onApply={onApply} loading={loading}
         showBU={false} showWorkcenter={false} showShift={false} defaultDatePreset="last_7_days"
         extra={<BUSelect value={draft.bu} onChange={(bu) => setDraft({ ...draft, bu })}
-          options={buCatalog.map(bu => ({ value: String(bu.bu_id), label: bu.bu_name }))} />} />
+          options={buCatalog.map(bu => ({ value: String(bu.bu_id), label: bu.bu_name }))} />}
+        after={<button type="button" className="pas-button" disabled={exporting || loading || !!error}
+          onClick={() => void exportExcel("all")}><Download size={15}/> {tr("exportAll")}</button>} />
     </header>
+    {exportError && <div className="pas-error" role="alert">{exportError}</div>}
     {buError && <div className="pas-error" role="alert">{buError}</div>}
     {error && <div className="pas-error" role="alert">{error}</div>}
     {loading && <div className="pas-info" role="status">{tr("loading")}</div>}
@@ -381,6 +431,8 @@ export default function PackAndShipPage() {
           <button type="button" className="pas-button primary" disabled={lookupLoading || !search.trim()}
             onClick={() => void runSerialLookup()}>{lookupLoading ? tr("loading") : tr("findAnyDate")}</button>
         )}
+        <button type="button" className="pas-button" disabled={exporting || loading || lookupLoading || !!error}
+          onClick={exportSearch}><Download size={15}/> {tr("exportSearch")}</button>
       </div>
       {lookupError && reportTab === "pieces" && <div role="alert" className="pas-error">{lookupError}</div>}
       {reportTab === "pallets" ? <>{palletTable(filtered)}
@@ -393,7 +445,12 @@ export default function PackAndShipPage() {
     {dialog && <div className="pas-overlay" onMouseDown={e => { if (e.target === e.currentTarget) setDialog(null); }}>
       <section role="dialog" aria-modal="true" aria-label={dialog.kind === "pallet" ? dialog.pallet.container_code : tr(`kpis.${dialog.key}`)} className="pas-modal">
         <div className="pas-modal-header"><h2>{dialog.kind === "pallet" ? `${tr("palletDetail")}: ${dialog.pallet.container_code}` : tr(`kpis.${dialog.key}`)}</h2>
-          <button type="button" className="pas-icon-button" aria-label={tr("close")} onClick={() => setDialog(null)}><X size={19}/></button></div>
+          <div className="pas-tabs">
+            <button type="button" className="pas-button" disabled={exporting || loading || !!error || (dialog.kind === "pallet" && detailLoading)}
+              onClick={exportDialog}><Download size={15}/> {tr("exportExcel")}</button>
+            <button type="button" className="pas-icon-button" aria-label={tr("close")} onClick={() => setDialog(null)}><X size={19}/></button>
+          </div></div>
+        {exportError && <div className="pas-error" role="alert">{exportError}</div>}
         {modalContent()}
       </section></div>}
   </div>;
