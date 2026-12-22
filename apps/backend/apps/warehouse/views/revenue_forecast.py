@@ -1,13 +1,14 @@
 from datetime import date
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from apps.permissions.drf import WarehouseModulePermission
 from apps.warehouse.services.warehouse_service import WarehouseService
 from apps.warehouse.services.plex_client import PlexProxyError
 
 class RevenueForecastView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [WarehouseModulePermission]
 
     def get(self, request):
         start = request.query_params.get("start_date")
@@ -35,7 +36,7 @@ class RevenueForecastView(APIView):
             return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
 
 class ShippingRevenueDailyView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [WarehouseModulePermission]
 
     def get(self, request):
         start = request.query_params.get("start_date")
@@ -55,7 +56,7 @@ class ShippingRevenueDailyView(APIView):
 
 
 class ShippingRevenueSummaryView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [WarehouseModulePermission]
 
     def get(self, request):
         start = request.query_params.get("start_date")
