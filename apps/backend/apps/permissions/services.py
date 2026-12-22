@@ -52,7 +52,7 @@ ROLE_DEFINITIONS = [
             "production.view", "production.create", "production.edit",
             "quality.view", "quality.create", "quality.edit",
             "maintenance.view", "maintenance.create", "maintenance.edit",
-            "warehouse.view", "warehouse.create", "warehouse.edit",
+            "warehouse.view", "warehouse.create", "warehouse.edit", "warehouse.delete",
         ],
     },
     {
@@ -95,7 +95,7 @@ ROLE_DEFINITIONS = [
         "is_system": True,
         "permissions": [
             "tooling.view", "tooling.create", "tooling.edit",
-            "warehouse.view", "warehouse.create", "warehouse.edit",
+            "warehouse.view", "warehouse.create", "warehouse.edit", "warehouse.delete",
             "production.view",
         ],
     },
