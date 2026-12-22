@@ -2,17 +2,13 @@
 
 ## Alcance
 
-Warehouse expone tres funciones principales basadas en Plex:
-
-- Demand;
-- BOM Explorer;
-- Clear to Build.
+Warehouse expone consultas de Demand, BOM Explorer, Clear to Build, Revenue Forecast, Shipping Revenue, Delivery Performance y Shelf Life, además de gestión de acciones de OTD y Storage Utilization.
 
 Backend: `apps/backend/apps/warehouse`.
 
 Frontend: `apps/frontend/src/modules/warehouse`.
 
-El módulo no mantiene modelos Django propios en el estado revisado.
+Las consultas Plex utilizan servicios de integración. El módulo también mantiene modelos Django para el layout y ubicaciones de almacén, acciones de OTD y seguimiento de releases.
 
 ## Arquitectura
 
@@ -28,16 +24,28 @@ El flujo es:
 
 El prefijo global es `/api/v1/warehouse/`.
 
-| Endpoint | Propósito |
-| --- | --- |
-| `parts/{part_no}/revisions/` | Revisiones disponibles |
-| `parts/{part_no}/bom/{revision}/` | BOM jerárquico |
-| `parts/{part_no}/ctb/{revision}/` | Clear to Build |
-| `demand/` | Demanda por cliente y status |
+| Endpoint | Método | Permiso |
+| --- | --- | --- |
+| `parts/{part_no}/revisions/` | GET | `warehouse.view` |
+| `parts/{part_no}/bom/{revision}/` | GET | `warehouse.view` |
+| `parts/{part_no}/ctb/{revision}/` | GET | `warehouse.view` |
+| `demand/` | GET | `warehouse.view` |
+| `revenue-forecast/` | GET | `warehouse.view` |
+| `shipping-revenue-daily/` | GET | `warehouse.view` |
+| `shipping-revenue-summary/` | GET | `warehouse.view` |
+| `delivery-performance/` | GET | `warehouse.view` |
+| `delivery-performance/actions/` | GET / POST | `warehouse.view` / `warehouse.create` |
+| `delivery-performance/actions/{id}/` | PATCH / DELETE | `warehouse.edit` / `warehouse.delete` |
+| `shelf-life/` | GET | `warehouse.view` |
+| `storage-utilization/` | GET / POST / PATCH / DELETE | `warehouse.view` / `warehouse.create` / `warehouse.edit` / `warehouse.delete` |
 
-Todos los endpoints requieren autenticación.
+Todas las vistas usan `WarehouseModulePermission` de `apps.permissions.drf`. HEAD y OPTIONS requieren `warehouse.view`; los métodos no reconocidos no se autorizan. `PermissionService` resuelve permisos efectivos, incluidos roles múltiples, grants/revokes y superuser.
 
-No se aplica una clase de permiso específica del módulo Warehouse en estas views.
+Un PATCH de Storage que agrega o elimina niveles requiere además `warehouse.create` o `warehouse.delete`, respectivamente. Reducir niveles con pallets sigue prohibido. La inicialización automática del layout en GET es una operación de inicialización del sistema, no un permiso de modificación de registros por el usuario.
+
+La política predeterminada conserva la eliminación para Supervisor e Inventory Engineer mediante `warehouse.delete` explícito (además de Admin/superuser). La migración `permissions.0004_warehouse_delete_permissions` añade este permiso a los dos roles de sistema existentes sin modificar otros grants ni overrides. Los roles custom necesitan permisos explícitos por acción.
+
+Los controles de acciones OTD y del diseñador de almacén respetan los permisos efectivos, sin cambios de diseño ni cálculos. El diseñador conserva su requisito de acceso frontend `warehouse.edit`. La API es la autoridad final. Después de aplicar la migración, renovar la sesión frontend para cargar los permisos actualizados.
 
 ## Caché
 
@@ -228,7 +236,7 @@ La documentación de las consultas exactas de BOM, inventario y demanda debe man
 
 ## Pruebas
 
-El árbol de Warehouse revisado no contiene un directorio de pruebas funcionales.
+`apps/warehouse/tests.py` contiene pruebas de autorización por endpoint, roles, overrides, superuser, operaciones sobre racks y niveles y asignación idempotente de permisos; también conserva las pruebas de capacidad mixta.
 
 Las prioridades son:
 
@@ -237,5 +245,4 @@ Las prioridades son:
 3. validación de `need`;
 4. contrato del BOM;
 5. contrato CTB, incluyendo revisión activa;
-6. Demand por status y customer;
-7. autorización de acceso al módulo.
+6. Demand por status y customer.
