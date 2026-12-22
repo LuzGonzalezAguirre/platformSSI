@@ -1,10 +1,8 @@
 from datetime import date
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.permissions.drf import module_permission
-from apps.permissions.services import PermissionService
+from apps.permissions.drf import WarehouseModulePermission
 from apps.warehouse.models import DeliveryAction
 
 
@@ -21,15 +19,13 @@ def payload(action):
 
 
 class DeliveryActionsView(APIView):
-    permission_classes = [IsAuthenticated, module_permission("warehouse")]
+    permission_classes = [WarehouseModulePermission]
 
     def get(self, request):
         rows = DeliveryAction.objects.all().order_by("-created_at")
         return Response([payload(action) for action in rows])
 
     def post(self, request):
-        if not PermissionService.has_permission(request.user, "warehouse", "edit"):
-            return Response({"detail": "Warehouse edit permission required"}, status=403)
         data = request.data
         if not isinstance(data, dict) or set(data) - set(FIELDS):
             return Response({"detail": "Invalid fields"}, status=400)
@@ -65,11 +61,9 @@ class DeliveryActionsView(APIView):
 
 
 class DeliveryActionDetailView(APIView):
-    permission_classes = [IsAuthenticated, module_permission("warehouse")]
+    permission_classes = [WarehouseModulePermission]
 
     def patch(self, request, pk):
-        if not PermissionService.has_permission(request.user, "warehouse", "edit"):
-            return Response({"detail": "Warehouse edit permission required"}, status=403)
         action = DeliveryAction.objects.filter(pk=pk).first()
         if action is None:
             return Response({"detail": "Not found"}, status=404)
@@ -98,7 +92,5 @@ class DeliveryActionDetailView(APIView):
         return Response(payload(action))
 
     def delete(self, request, pk):
-        if not PermissionService.has_permission(request.user, "warehouse", "edit"):
-            return Response({"detail": "Warehouse edit permission required"}, status=403)
         removed, _ = DeliveryAction.objects.filter(pk=pk).delete()
         return Response(status=204 if removed else 404)
