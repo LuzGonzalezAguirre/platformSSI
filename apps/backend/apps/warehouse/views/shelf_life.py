@@ -1,15 +1,14 @@
 from datetime import date
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.permissions.drf import module_permission
+from apps.permissions.drf import WarehouseModulePermission
 from apps.warehouse.services.plex_client import PlexProxyError
 from apps.warehouse.services.shelf_life import shelf_life_report
 
 
 class ShelfLifeView(APIView):
-    permission_classes = [IsAuthenticated, module_permission("warehouse")]
+    permission_classes = [WarehouseModulePermission]
 
     def get(self, request):
         raw = request.query_params.get("as_of")
