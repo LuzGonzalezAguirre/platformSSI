@@ -1,13 +1,12 @@
 from datetime import date
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from apps.permissions.drf import module_permission
+from apps.permissions.drf import WarehouseModulePermission
 from apps.warehouse.services.plex_client import PlexProxyError
 from apps.warehouse.services.delivery_performance import report
 
 class DeliveryPerformanceView(APIView):
-    permission_classes = [IsAuthenticated, module_permission("warehouse")]
+    permission_classes = [WarehouseModulePermission]
 
     def get(self, request):
         try:
