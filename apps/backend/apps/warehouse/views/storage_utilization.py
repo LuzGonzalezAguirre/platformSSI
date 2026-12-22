@@ -1,11 +1,11 @@
 from django.db import transaction
 import math
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.permissions.drf import module_permission
+from apps.permissions.drf import WarehouseModulePermission
+from apps.permissions.services import PermissionService
 from apps.warehouse.models import StorageLayout, StorageLocation, StorageRack
 
 # Datos iniciales del Excel. El resto de las ubicaciones se marca completo.
@@ -86,7 +86,7 @@ def ensure_initial_data():
 
 
 class StorageUtilizationView(APIView):
-    permission_classes = [IsAuthenticated, module_permission("warehouse")]
+    permission_classes = [WarehouseModulePermission]
 
     def get(self, request):
         ensure_initial_data()
@@ -99,9 +99,6 @@ class StorageUtilizationView(APIView):
 
     def patch(self, request):
         data = request.data
-        from apps.permissions.services import PermissionService
-        if not PermissionService.has_permission(request.user, "warehouse", "edit"):
-            return Response({"detail": "Warehouse edit permission required."}, status=403)
         ensure_initial_data()
         if not isinstance(data, dict):
             return Response({"detail": "Expected an object."}, status=400)
@@ -130,8 +127,15 @@ class StorageUtilizationView(APIView):
                         count = data["level_count"]
                         if type(count) is not int or not 1 <= count <= 20:
                             return Response({"detail": "Level count must be between 1 and 20."}, status=400)
-                        current_count = rack.locations.count()
-                        if count < current_count and rack.locations.filter(level__gt=count).exclude(standard_pallets=0, euro_pallets=0).exists():
+                        existing_levels = set(rack.locations.values_list("level", flat=True))
+                        target_levels = set(range(1, count + 1))
+                        # A PATCH may also create or delete nested locations.
+                        # Validate those actions before any location mutation.
+                        if target_levels - existing_levels and not PermissionService.has_permission(request.user, "warehouse", "create"):
+                            return Response({"detail": "Warehouse create permission required to add levels."}, status=403)
+                        if existing_levels - target_levels and not PermissionService.has_permission(request.user, "warehouse", "delete"):
+                            return Response({"detail": "Warehouse delete permission required to remove levels."}, status=403)
+                        if existing_levels - target_levels and rack.locations.filter(level__gt=count).exclude(standard_pallets=0, euro_pallets=0).exists():
                             return Response({"detail": "Empty the higher levels before reducing their count."}, status=400)
                         rack.locations.filter(level__gt=count).delete()
                         for level in range(1, count + 1):
@@ -177,9 +181,6 @@ class StorageUtilizationView(APIView):
             return Response({"detail": "Rack not found."}, status=status.HTTP_404_NOT_FOUND)
 
     def post(self, request):
-        from apps.permissions.services import PermissionService
-        if not PermissionService.has_permission(request.user, "warehouse", "edit"):
-            return Response({"detail": "Warehouse edit permission required."}, status=403)
         ensure_initial_data()
         data = request.data
         if not isinstance(data, dict) or set(data) != {"name", "level_count"}:
@@ -202,9 +203,6 @@ class StorageUtilizationView(APIView):
         return self.get(request)
 
     def delete(self, request):
-        from apps.permissions.services import PermissionService
-        if not PermissionService.has_permission(request.user, "warehouse", "edit"):
-            return Response({"detail": "Warehouse edit permission required."}, status=403)
         ensure_initial_data()
         try:
             number = int(request.query_params.get("number", ""))

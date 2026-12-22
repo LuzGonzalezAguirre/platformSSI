@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bar, CartesianGrid, LabelList, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, ComposedChart } from "recharts";
 import apiClient from "../../services/api.client";
+import { useAuthStore } from "../../store/authStore";
 
 type Aggregate = { scheduled: number; early: number; on_time: number; late: number; percentage: number; unreconciled: number; releases: number };
 type Group = Aggregate & { customer?: string; month?: number; week?: number };
@@ -58,6 +59,9 @@ function presetRange(preset: DatePreset): [string, string] {
 
 export default function DeliveryPerformancePage() {
   const { i18n } = useTranslation();
+  const canCreate = useAuthStore(s => s.hasPermission("warehouse", "create"));
+  const canEdit = useAuthStore(s => s.hasPermission("warehouse", "edit"));
+  const canDelete = useAuthStore(s => s.hasPermission("warehouse", "delete"));
   const es = i18n.language.startsWith("es");
   const tx = (esText: string, enText: string) => es ? esText : enText;
   const [preset, setPreset] = useState<DatePreset>("thisMonth");
@@ -85,6 +89,7 @@ export default function DeliveryPerformancePage() {
     action.chart === id && action.period_key === datum.period_key &&
     (!id.endsWith("Customers") || action.customer === datum.customer));
   const newAction = (id:string, datum:BarDatum) => {
+    if (!canCreate) return;
     setEditingId(null);
     setDraft({ chart:id, period_key:datum.period_key || "", customer:datum.customer || "", reason:"", task:"", responsible:"",
       start_date:today(), due_date:today(), status:"Pending" });
@@ -94,6 +99,7 @@ export default function DeliveryPerformancePage() {
     el?.scrollIntoView({behavior:"smooth",block:"center"});
   };
   const saveAction = async () => {
+    if (editingId ? !canEdit : !canCreate) return;
     try {
       if (editingId) await apiClient.patch(`/warehouse/delivery-performance/actions/${editingId}/`, draft);
       else await apiClient.post("/warehouse/delivery-performance/actions/", draft);
@@ -102,6 +108,7 @@ export default function DeliveryPerformancePage() {
     } catch (err) { setActionError(err instanceof Error ? err.message : String(err)); }
   };
   const removeAction = async (id:number) => {
+    if (!canDelete) return;
     if (!window.confirm(tx("¿Eliminar la acción?", "Delete action?"))) return;
     try { await apiClient.delete(`/warehouse/delivery-performance/actions/${id}/`); await reloadActions(); }
     catch (err) { setActionError(err instanceof Error ? err.message : String(err)); }
@@ -246,7 +253,7 @@ export default function DeliveryPerformancePage() {
             }}/>
             <Legend verticalAlign="top" height={30}/>
             <Bar dataKey="percentage" name="OTD" fill="#5999d3" maxBarSize={expanded ? 80 : 50} radius={[4,4,0,0]} isAnimationActive={false}
-              cursor="pointer" onClick={(datum) => { const item = (datum as { payload?: BarDatum }).payload; if (item) newAction(id, item); }}>
+              cursor={canCreate ? "pointer" : "default"} onClick={(datum) => { const item = (datum as { payload?: BarDatum }).payload; if (canCreate && item) newAction(id, item); }}>
               <LabelList dataKey="percentage" position="top" formatter={value => pct(Number(value ?? 0))} fill="var(--color-text-primary)" fontSize={expanded ? 14 : 11} fontWeight={700}/>
             </Bar>
             <Line type="linear" dataKey={() => 100} name={tx("Meta 100%", "Target 100%")} stroke="#36b77e" strokeWidth={2} dot={false} isAnimationActive={false}/>
@@ -331,10 +338,10 @@ export default function DeliveryPerformancePage() {
       </div>}
       <details id="otd-actions" style={panel}>
         <summary style={{fontWeight:700,fontSize:16,cursor:"pointer"}}>{tx("Acciones de OTD","OTD Actions")} ({actions.length})</summary>
-        <p style={{fontSize:12,color:"var(--color-text-secondary)"}}>{tx("Haz clic en una barra para asociar una acción al cliente y periodo. Pasa el cursor por la barra para ver su razón.","Click a bar to associate an action with a customer and period. Hover to see the reason.")}</p>
+        <p style={{fontSize:12,color:"var(--color-text-secondary)"}}>{canCreate ? tx("Haz clic en una barra para asociar una acción al cliente y periodo. Pasa el cursor por la barra para ver su razón.","Click a bar to associate an action with a customer and period. Hover to see the reason.") : tx("Pasa el cursor por la barra para ver su razón.","Hover over a bar to see the reason.")}</p>
         {actionError && <p role="alert" style={{color:"#dc2626"}}>{actionError}</p>}
-        <button type="button" style={input} onClick={()=>newAction("weeklyCustomers",{name:"",percentage:0,period_key:isoDate(mondayOf(reference))})}>+ Action</button>
-        {actionOpen && <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:10,margin:"14px 0"}}>
+        {canCreate && <button type="button" style={input} onClick={()=>newAction("weeklyCustomers",{name:"",percentage:0,period_key:isoDate(mondayOf(reference))})}>+ Action</button>}
+        {actionOpen && (editingId ? canEdit : canCreate) && <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:10,margin:"14px 0"}}>
           <label style={{display:"grid",gap:4}}>Chart
             <select style={input} value={draft.chart} onChange={e=>setDraft(p=>({...p,chart:e.target.value}))}>
               <option value="monthlyCustomers">Monthly OTD by Customer</option><option value="weeklyCustomers">Weekly OTD by Customer</option>
@@ -362,9 +369,9 @@ export default function DeliveryPerformancePage() {
             <td style={{...tableCell,whiteSpace:"normal"}}>{a.reason}</td><td style={{...tableCell,whiteSpace:"normal"}}>{a.task}</td>
             <td style={tableCell}>{a.responsible}</td><td style={tableCell}>{a.start_date}</td><td style={tableCell}>{a.due_date}</td>
             <td style={tableCell}>{a.status}</td><td style={tableCell}>{a.chart} / {a.period_key}</td>
-            <td style={tableCell}><button type="button" style={input} onClick={()=>{
+            <td style={tableCell}>{canEdit && <button type="button" style={input} onClick={()=>{
               const {id,...values}=a;setEditingId(id);setDraft(values);setActionOpen(true);
-            }}>Edit</button>{" "}<button type="button" style={input} onClick={()=>void removeAction(a.id)}>Delete</button></td>
+            }}>Edit</button>}{" "}{canDelete && <button type="button" style={input} onClick={()=>void removeAction(a.id)}>Delete</button>}</td>
           </tr>)}</tbody>
         </table></div>
       </details>

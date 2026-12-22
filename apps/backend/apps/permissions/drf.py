@@ -136,3 +136,24 @@ def production_view(view_class, action_map=None):
         action_map if action_map is not None else DEFAULT_PRODUCTION_ACTION_MAP
     )
     return view_class.as_view()
+
+
+class WarehouseModulePermission(BasePermission):
+    """Política RBAC de Warehouse, independiente del registro de la ruta."""
+
+    action_map = {
+        "GET": "view",
+        "HEAD": "view",
+        "OPTIONS": "view",
+        "POST": "create",
+        "PUT": "edit",
+        "PATCH": "edit",
+        "DELETE": "delete",
+    }
+
+    def has_permission(self, request, view) -> bool:
+        user = getattr(request, "user", None)
+        action = self.action_map.get(request.method)
+        if not user or not user.is_authenticated or not action:
+            return False
+        return PermissionService.has_permission(user, "warehouse", action)
