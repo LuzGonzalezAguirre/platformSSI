@@ -23,7 +23,7 @@ Plex Proxy y Q-Wall Proxy no forman parte de Docker Compose.
 
 ## Configuración de ambiente
 
-La raíz contiene `.env.example` como contrato de configuración.
+La raíz contiene `.env.example` como contrato de configuración. Para revocar credenciales históricas, consultar el [procedimiento SEC-001 de rotación](secret-rotation.md).
 
 Antes de iniciar el sistema en un host nuevo se debe copiar a `.env` y completar los valores reales. `.env` está ignorado por Git y no debe versionarse.
 
