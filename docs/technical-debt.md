@@ -282,6 +282,23 @@ Dashboard raíz, Profile y Settings general continúan siendo rutas autenticadas
 
 El guard frontend es únicamente una protección de UX contra navegación manual a rutas no visibles. El backend continúa siendo la autoridad de seguridad.
 
+### SEC-014 - Revisar protección del módulo Warehouse
+
+**Prioridad:** Media  
+**Estado:** Resuelta en código; requiere validación y aplicación de la migración en cada ambiente.
+
+Se aplica `WarehouseModulePermission` a todas las vistas de Warehouse, incluidas Demand, CTB, BOM, revisiones, Revenue Forecast, Shipping Revenue, Delivery Performance, acciones OTD, Shelf Life y Storage Utilization.
+
+- GET/HEAD/OPTIONS: `warehouse.view`.
+- POST: `warehouse.create`.
+- PATCH/PUT: `warehouse.edit`.
+- DELETE: `warehouse.delete`.
+- PATCH de Storage que cambia el número de niveles requiere además el permiso de creación o eliminación de las ubicaciones afectadas.
+
+Por decisión de negocio, Supervisor e Inventory Engineer mantienen la capacidad de eliminar: se añade `warehouse.delete` a sus roles de sistema en el seed y en una migración de datos idempotente. Los roles custom y overrides continúan bajo `PermissionService`; edit no implica delete. Se ajustó la disponibilidad de controles de acción del frontend al permiso efectivo, sin cambios de cálculos ni diseño.
+
+Se añadieron pruebas positivas/negativas de los endpoints, CRUD, roles, grants/revokes, superuser, niveles y migración. Ver [matriz y detalles de Warehouse](modules/warehouse.md).
+
 ### Contratos divergentes en PermissionsService
 
 Parte del cliente frontend de permisos no coincide con la API backend actual.
