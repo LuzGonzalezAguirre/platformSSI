@@ -2,6 +2,7 @@ import environ
 from pathlib import Path
 from datetime import timedelta
 from celery.schedules import crontab
+from .secret_configuration import require_env
 
 
 env = environ.Env()
@@ -126,7 +127,7 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 PLEX_PROXY_URL    = env("PLEX_PROXY_URL", default="http://host.docker.internal:8001")
-PLEX_PROXY_SECRET = env("PLEX_PROXY_SECRET")
+PLEX_PROXY_SECRET = require_env("PLEX_PROXY_SECRET")
 PLEX_CACHE_TTL    = 300  # segundos — 5 minutos default
 DEMAND_TEAMS_WEBHOOK_URL = env("DEMAND_TEAMS_WEBHOOK_URL", default="")
 DEMAND_CHANGE_ALERTS_ENABLED = env.bool("DEMAND_CHANGE_ALERTS_ENABLED", default=False)
@@ -137,7 +138,7 @@ QWALL_PROXY_URL    = env("QWALL_PROXY_URL", default="http://host.docker.internal
 ACTION_TRACKER_URL = env("ACTION_TRACKER_URL", default="")
 ACTION_TRACKER_BOT_USER = env("ACTION_TRACKER_BOT_USER", default="")
 ACTION_TRACKER_BOT_PASSWORD = env("ACTION_TRACKER_BOT_PASSWORD", default="")
-QWALL_PROXY_TOKEN = env("QWALL_PROXY_TOKEN")
+QWALL_PROXY_TOKEN = require_env("QWALL_PROXY_TOKEN")
 
 
 CELERY_BEAT_SCHEDULE = {

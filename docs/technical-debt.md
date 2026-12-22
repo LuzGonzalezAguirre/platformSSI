@@ -13,7 +13,7 @@ La prioridad considera impacto potencial sobre seguridad, disponibilidad, manten
 ### SEC-001 - Retirar y rotar secretos versionados
 
 **Prioridad:** Crítica  
-**Estado:** Mitigada; rotación pendiente por decisión operativa del 06-Oct-2026.
+**Estado:** Mitigada; rotación operativa pendiente.
 
 Se detectaron credenciales, tokens y valores de conexión funcionales definidos en archivos versionados de configuración, Docker Compose y Q-Wall Proxy.
 
@@ -26,7 +26,10 @@ Cambios aplicados:
 - `.env` continúa excluido por Git;
 - Django y Q-Wall Proxy fallan al iniciar si falta un secreto obligatorio;
 - Q-Wall Proxy carga el `.env` de la raíz cuando se ejecuta directamente en Windows;
-- se agregó secret scanning en CI mediante Gitleaks.
+- se agregó secret scanning en CI mediante Gitleaks;
+- se reforzó el rechazo de valores obligatorios vacíos y placeholders en Django y Q-Wall Proxy, con pruebas;
+- se completó `.env.example` para integraciones opcionales y se excluyeron variantes `.env.*` del repositorio;
+- se documentó el procedimiento de rotación y validación en [SEC-001 — Rotación de secretos](operations/secret-rotation.md).
 
 Pendiente para cierre completo:
 

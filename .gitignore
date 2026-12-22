@@ -9,6 +9,8 @@ media/
 node_modules/
 dist/
 .env
+.env.*
+!.env.example
 *.local
 .DS_Store
 Thumbs.db

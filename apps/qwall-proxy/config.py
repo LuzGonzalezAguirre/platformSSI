@@ -35,6 +35,8 @@ def require_env(name: str) -> str:
             f"Required environment variable {name} is not configured. "
             f"Set it in the process environment or {_ENV_PATH}."
         )
+    if value.lower().startswith("replace-with-"):
+        raise RuntimeError(f"Required environment variable {name} is still a template placeholder.")
     return value
 
 

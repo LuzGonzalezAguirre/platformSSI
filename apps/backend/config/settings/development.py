@@ -1,21 +1,22 @@
 import environ
 from .base import *
+from .secret_configuration import require_env
 
 env = environ.Env()
 
-SECRET_KEY = env("DJANGO_SECRET_KEY")
+SECRET_KEY = require_env("DJANGO_SECRET_KEY")
 DEBUG = True
 ALLOWED_HOSTS = ["*"]
 
 # Q-Wall: BD local SQL Server de inspecciones
-QWALL_DB_CONN_STR = env("QWALL_DB_CONN_STR")
+QWALL_DB_CONN_STR = require_env("QWALL_DB_CONN_STR")
 
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": env("POSTGRES_DB", default="mes_db"),
         "USER": env("POSTGRES_USER", default="mes_user"),
-        "PASSWORD": env("POSTGRES_PASSWORD"),
+        "PASSWORD": require_env("POSTGRES_PASSWORD"),
         "HOST": env("DB_HOST", default="db"),
         "PORT": env("DB_PORT", default="5432"),
     }
@@ -24,7 +25,7 @@ DATABASES = {
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
-        "LOCATION": env("REDIS_URL"),
+        "LOCATION": require_env("REDIS_URL"),
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
         },
@@ -32,7 +33,7 @@ CACHES = {
     }
 }
 
-CELERY_BROKER_URL = env("REDIS_URL")
+CELERY_BROKER_URL = require_env("REDIS_URL")
 
 CORS_ALLOW_ALL_ORIGINS = True
 
